@@ -135,16 +135,17 @@
           "file": "index.html",
           "href": "mon/nhap-mon-lap-trinh/index.html",
           "label": "",
-          "title": "Nhập môn lập trình (C) · 6 đề thi thử",
-          "subtitle": "300 câu trắc nghiệm A/B/C/D · Đề 1–4 (TB → Khó → Thi thật) · Đề 5 chuẩn LMS · Đề 6 siêu khó · Chạy offline",
-          "version": "v2.0",
-          "storeKey": "nmlt_c_exam300_v2",
+          "title": "Nhập môn lập trình (C) · 7 đề thi thử",
+          "subtitle": "355 câu trắc nghiệm A/B/C/D · Đề 1–6 (300 câu) + Đề 7: Đề ôn tập LMS CO1003 (55 câu) · Chạy offline",
+          "version": "v3.0",
+          "storeKey": "nmlt_c_exam355_v3",
           "prevStoreKeys": [
+            "nmlt_c_exam300_v2",
             "nmlt_c_exam200_v1"
           ],
-          "setCount": 6,
-          "questionCount": 300,
-          "svgCount": 189,
+          "setCount": 7,
+          "questionCount": 355,
+          "svgCount": 226,
           "hasNew": true,
           "sets": [
             {
@@ -180,13 +181,20 @@
               "label": "Đề 5",
               "subtitle": "Tương đương LMS · Thiết kế mới",
               "count": 50,
-              "isNew": true
+              "isNew": false
             },
             {
               "key": "d6",
               "label": "Đề 6",
               "subtitle": "Siêu khó · Vượt Đề 3",
               "count": 50,
+              "isNew": false
+            },
+            {
+              "key": "d7",
+              "label": "Đề 7",
+              "subtitle": "Đề ôn tập LMS (CO1003) · 55 câu",
+              "count": 55,
               "isNew": true
             }
           ],
