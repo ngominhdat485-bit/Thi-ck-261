@@ -2,7 +2,7 @@
   "period": "Thi-CK-261",
   "slug": "thi-ck-261",
   "description": "Chọn môn học bên dưới để vào làm đề trực tiếp — tiến độ tự lưu trên trình duyệt của bạn.",
-  "updatedAt": "2026-12-14",
+  "updatedAt": "2026-12-15",
   "subjects": [
     {
       "slug": "he-truyen-dong-dien",
@@ -129,25 +129,26 @@
     {
       "slug": "nhap-mon-lap-trinh",
       "name": "Nhập môn lập trình (C)",
-      "updatedAt": "2026-12-14",
+      "updatedAt": "2026-12-15",
       "docs": [
         {
           "file": "index.html",
           "href": "mon/nhap-mon-lap-trinh/index.html",
           "label": "",
-          "title": "Nhập môn lập trình (C) · 12 đề thi thử",
-          "subtitle": "625 câu trắc nghiệm A/B/C/D · Đề 1–11 (575 câu) + Đề 12: Full lý thuyết Dễ→Khó (50 câu) · Chạy offline",
-          "version": "v5.0",
-          "storeKey": "nmlt_c_exam625_v5",
+          "title": "Nhập môn lập trình (C) · 13 đề thi thử",
+          "subtitle": "675 câu trắc nghiệm A/B/C/D · Đề 1–12 (625 câu) + Đề 13: Lý thuyết cơ bản (50 câu) · Chạy offline",
+          "version": "v6.0",
+          "storeKey": "nmlt_c_exam675_v6",
           "prevStoreKeys": [
+            "nmlt_c_exam625_v5",
             "nmlt_c_exam575_v4",
             "nmlt_c_exam355_v3",
             "nmlt_c_exam300_v2",
             "nmlt_c_exam200_v1"
           ],
-          "setCount": 12,
-          "questionCount": 625,
-          "svgCount": 397,
+          "setCount": 13,
+          "questionCount": 675,
+          "svgCount": 401,
           "hasNew": true,
           "sets": [
             {
@@ -232,10 +233,17 @@
               "label": "Đề 12",
               "subtitle": "Full lý thuyết · Dễ → Khó (50 câu)",
               "count": 50,
+              "isNew": false
+            },
+            {
+              "key": "d13",
+              "label": "Đề 13",
+              "subtitle": "Full lý thuyết cơ bản · Nền tảng (50 câu)",
+              "count": 50,
               "isNew": true
             }
           ],
-          "updatedAt": "2026-12-14"
+          "updatedAt": "2026-12-15"
         }
       ]
     },
