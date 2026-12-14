@@ -133,14 +133,25 @@ function patchExamHtml(rawHtml) {
     "<!-- HUB_STYLE_START -->",
     "<style>",
     "  #btnExport { display: none !important; }",
+    "  .hub-nav-row { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }",
     "  .hub-back-link {",
     "    display: inline-flex; align-items: center; gap: 4px;",
-    "    margin-bottom: 4px; padding: 2px 8px; border-radius: 6px;",
+    "    padding: 2px 8px; border-radius: 6px;",
     "    border: 1px solid var(--border); background: var(--surface-2);",
     "    color: var(--primary); font-size: 11.5px; font-weight: 700;",
     "    text-decoration: none; line-height: 1.35;",
     "  }",
     "  .hub-back-link:hover { border-color: var(--primary); background: var(--primary-soft); }",
+    "  .hub-donate-btn {",
+    "    display: inline-flex; align-items: center; gap: 4px;",
+    "    padding: 2px 8px; border-radius: 6px;",
+    "    border: 1px solid #f472b6; background: #fdf2f8;",
+    "    color: #be185d; font-size: 11.5px; font-weight: 700;",
+    "    line-height: 1.35; cursor: pointer;",
+    "  }",
+    "  .hub-donate-btn:hover { border-color: #db2777; background: #fce7f3; }",
+    "  [data-theme='dark'] .hub-donate-btn { border-color: #9d174d; background: #2c1020; color: #f9a8d4; }",
+    "  [data-theme='dark'] .hub-donate-btn:hover { border-color: #f472b6; background: #3d152b; }",
     "  .hub-back-mini {",
     "    display: inline-flex; align-items: center; padding: 3px 7px;",
     "    border-radius: 6px; border: 1px solid var(--border);",
@@ -148,13 +159,14 @@ function patchExamHtml(rawHtml) {
     "    font-size: 11px; font-weight: 700; text-decoration: none; white-space: nowrap;",
     "  }",
     "  @media (max-width: 920px), (max-height: 540px) {",
-    "    .hub-back-link { font-size: 11px; padding: 2px 7px; margin-bottom: 3px; }",
+    "    .hub-nav-row { margin-bottom: 3px; }",
+    "    .hub-back-link, .hub-donate-btn { font-size: 11px; padding: 2px 7px; }",
     "  }",
     "</style>",
     "<!-- HUB_STYLE_END -->"
   ].join("\n");
 
-  const backLink = `<!-- HUB_BACK_START --><a class="hub-back-link" href="../../index.html">${asciiEscapeHtml("← Danh sách môn")}</a><!-- HUB_BACK_END -->`;
+  const backLink = `<!-- HUB_BACK_START --><div class="hub-nav-row"><a class="hub-back-link" href="../../index.html">${asciiEscapeHtml("← Danh sách môn")}</a><button type="button" class="hub-donate-btn" data-agy-donate="1">${asciiEscapeHtml("♥ Ủng hộ")}</button></div><!-- HUB_BACK_END -->`;
   const mbBackLink = `<!-- HUB_MB_BACK_START --><a class="hub-back-mini" href="../../index.html">${asciiEscapeHtml("← Môn")}</a><!-- HUB_MB_BACK_END -->`;
   const hashScript = [
     "<!-- HUB_HASH_START -->",
@@ -190,6 +202,7 @@ function patchExamHtml(rawHtml) {
     "<!-- HUB_SYNC_START -->",
     `<script>window.__EXAM_HUB_META__=${JSON.stringify(metaObj).replace(/<\/script>/gi, "<\\/script>")};</script>`,
     '<script defer src="../../sync.js"></script>',
+    '<script defer src="../../donate.js"></script>',
     "<!-- HUB_SYNC_END -->"
   ].join("\n");
 
@@ -462,6 +475,13 @@ function cmdNewPeriod(opts) {
   fs.copyFileSync(__filename, path.join(outDir, "scripts", "hub.mjs"));
   if (fs.existsSync(path.join(HUB_ROOT, "sync.js"))) {
     fs.copyFileSync(path.join(HUB_ROOT, "sync.js"), path.join(outDir, "sync.js"));
+  }
+  if (fs.existsSync(path.join(HUB_ROOT, "donate.js"))) {
+    fs.copyFileSync(path.join(HUB_ROOT, "donate.js"), path.join(outDir, "donate.js"));
+  }
+  const srcAssets = path.join(HUB_ROOT, "assets");
+  if (fs.existsSync(srcAssets)) {
+    fs.cpSync(srcAssets, path.join(outDir, "assets"), { recursive: true });
   }
   if (fs.existsSync(path.join(HUB_ROOT, "README.md"))) {
     fs.copyFileSync(path.join(HUB_ROOT, "README.md"), path.join(outDir, "README.md"));

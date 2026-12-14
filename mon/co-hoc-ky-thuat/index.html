@@ -550,14 +550,25 @@
 <!-- HUB_STYLE_START -->
 <style>
   #btnExport { display: none !important; }
+  .hub-nav-row { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
   .hub-back-link {
     display: inline-flex; align-items: center; gap: 4px;
-    margin-bottom: 4px; padding: 2px 8px; border-radius: 6px;
+    padding: 2px 8px; border-radius: 6px;
     border: 1px solid var(--border); background: var(--surface-2);
     color: var(--primary); font-size: 11.5px; font-weight: 700;
     text-decoration: none; line-height: 1.35;
   }
   .hub-back-link:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .hub-donate-btn {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 6px;
+    border: 1px solid #f472b6; background: #fdf2f8;
+    color: #be185d; font-size: 11.5px; font-weight: 700;
+    line-height: 1.35; cursor: pointer;
+  }
+  .hub-donate-btn:hover { border-color: #db2777; background: #fce7f3; }
+  [data-theme='dark'] .hub-donate-btn { border-color: #9d174d; background: #2c1020; color: #f9a8d4; }
+  [data-theme='dark'] .hub-donate-btn:hover { border-color: #f472b6; background: #3d152b; }
   .hub-back-mini {
     display: inline-flex; align-items: center; padding: 3px 7px;
     border-radius: 6px; border: 1px solid var(--border);
@@ -565,7 +576,8 @@
     font-size: 11px; font-weight: 700; text-decoration: none; white-space: nowrap;
   }
   @media (max-width: 920px), (max-height: 540px) {
-    .hub-back-link { font-size: 11px; padding: 2px 7px; margin-bottom: 3px; }
+    .hub-nav-row { margin-bottom: 3px; }
+    .hub-back-link, .hub-donate-btn { font-size: 11px; padding: 2px 7px; }
   }
 </style>
 <!-- HUB_STYLE_END -->
@@ -577,7 +589,9 @@
         
         
         
-        <!-- HUB_BACK_START --><a class="hub-back-link" href="../../index.html">&#x2190; Danh s&#xE1;ch m&#xF4;n</a><!-- HUB_BACK_END -->
+        
+        
+        <!-- HUB_BACK_START --><div class="hub-nav-row"><a class="hub-back-link" href="../../index.html">&#x2190; Danh s&#xE1;ch m&#xF4;n</a><button type="button" class="hub-donate-btn" data-agy-donate="1">&#x2665; &#x1EE6;ng h&#x1ED9;</button></div><!-- HUB_BACK_END -->
         <h1>C&#x1A1; h&#x1ECD;c k&#x1EF9; thu&#x1EAD;t &#x2014; Ng&#xE2;n h&#xE0;ng b&#xE0;i t&#x1EAD;p theo ch&#x1B0;&#x1A1;ng</h1>
         <div class="sub">281 b&#xE0;i t&#x1EAD;p t&#x1EEB; to&#xE0;n b&#x1ED9; gi&#xE1;o tr&#xEC;nh & slide &#xB7; B&#x1ECF; ma s&#xE1;t &#xB7; Ch.12 cho s&#x1EB5;n th&#x1EBF; n&#x103;ng V</div>
       </div>
@@ -609,6 +623,8 @@
       <span class="mb-err" id="mbErr">&#x2717;0</span>
     </div>
     <div class="mb-btns">
+      
+      
       
       
       
@@ -1481,6 +1497,7 @@
 <!-- HUB_SYNC_START -->
 <script>window.__EXAM_HUB_META__={"mode":"exam","storeKey":"chkt_all_ex_v1","prevStoreKeys":[]};</script>
 <script defer src="../../sync.js"></script>
+<script defer src="../../donate.js"></script>
 <!-- HUB_SYNC_END -->
 </body>
 </html>

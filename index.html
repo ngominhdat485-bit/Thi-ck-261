@@ -370,8 +370,81 @@
       border-radius: var(--radius);
       color: var(--muted);
     }
+    .btn-donate {
+      border-color: #f472b6;
+      background: #fdf2f8;
+      color: #be185d;
+    }
+    .btn-donate:hover {
+      border-color: #db2777;
+      background: #fce7f3;
+    }
+    [data-theme="dark"] .btn-donate {
+      border-color: #9d174d;
+      background: #2c1020;
+      color: #f9a8d4;
+    }
+    [data-theme="dark"] .btn-donate:hover {
+      border-color: #f472b6;
+      background: #3d152b;
+    }
+    .donate-card {
+      margin-top: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .donate-copy {
+      flex: 1 1 280px;
+      min-width: 0;
+    }
+    .donate-copy h2 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .donate-copy p {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .donate-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .donate-qr-thumb {
+      flex-shrink: 0;
+      padding: 6px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: #fdf0f5;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .donate-qr-thumb:hover { border-color: var(--primary); }
+    .donate-qr-thumb img {
+      display: block;
+      width: 116px;
+      height: auto;
+      border-radius: 7px;
+    }
     .footer-note {
-      margin-top: 28px;
+      margin-top: 22px;
       text-align: center;
       font-size: 12px;
       color: var(--muted);
@@ -386,6 +459,7 @@
       .search-box input { width: 100%; }
       .container { padding: 14px 10px 36px; }
       .subject-card { padding: 14px 14px; }
+      .donate-card { padding: 14px; justify-content: center; }
     }
   </style>
 </head>
@@ -404,6 +478,10 @@
           <input type="search" id="searchInput" placeholder="Tìm môn học hoặc tên đề..." autocomplete="off" />
         </label>
         <span id="hubSyncSlot"></span>
+        <button type="button" class="btn btn-donate" id="btnDonateTop" data-agy-donate="1">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          <span>Ủng hộ</span>
+        </button>
         <button type="button" class="btn" id="btnTheme">Tối</button>
       </div>
     </div>
@@ -413,6 +491,22 @@
     <div class="kpi-strip" id="kpiStrip"></div>
     <section class="grid" id="subjectGrid" aria-label="Danh sách môn học"></section>
     <div class="empty-state hidden" id="emptyState" style="display:none"></div>
+    <section class="donate-card" id="donateSection" aria-label="Ủng hộ tác giả">
+      <div class="donate-copy">
+        <h2>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          <span>Ủng hộ tác giả</span>
+        </h2>
+        <p>Thấy bộ đề giúp bạn ôn thi dễ thở hơn? Quét VietQR mời mình một ly cà phê làm động lực biên soạn tiếp các đợt thi tới nhé — <strong>NGO MINH DAT</strong> (VietQR / Napas 247).</p>
+        <div class="donate-actions">
+          <button type="button" class="btn btn-donate" data-agy-donate="1">Xem mã QR lớn</button>
+          <a class="btn" href="./assets/donate-qr.jpg" download="VietQR-Ung-Ho-Ngo-Minh-Dat.jpg">Tải ảnh QR</a>
+        </div>
+      </div>
+      <button type="button" class="donate-qr-thumb" data-agy-donate="1" aria-label="Mở mã VietQR ủng hộ cỡ lớn">
+        <img src="./assets/donate-qr.jpg" alt="Mã VietQR ủng hộ NGO MINH DAT" loading="lazy" />
+      </button>
+    </section>
     <p class="footer-note" id="footerNote">Tiến độ tự lưu trên trình duyệt; bấm <strong>Đồng bộ</strong> ở góc trên để tự đồng bộ giữa điện thoại và máy tính.</p>
   </main>
 
@@ -690,5 +784,6 @@
     })();
   </script>
   <script defer src="./sync.js"></script>
+  <script defer src="./donate.js"></script>
 </body>
 </html>
