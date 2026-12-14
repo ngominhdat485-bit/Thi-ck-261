@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Thi-CK-261 — Tổng hợp đề thi thử</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --primary-soft: #eff6ff;
+      --ok: #15803d;
+      --ok-bg: #f0fdf4;
+      --ok-border: #22c55e;
+      --new-bg: #dbeafe;
+      --new-fg: #1e40af;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --radius: 13px;
+    }
+    [data-theme="dark"] {
+      --bg: #0b1220;
+      --surface: #111a2c;
+      --surface-2: #172236;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --border: #2c3a54;
+      --primary: #60a5fa;
+      --primary-hover: #93c5fd;
+      --primary-soft: #172554;
+      --ok: #4ade80;
+      --ok-bg: #0b2618;
+      --ok-border: #22c55e;
+      --new-bg: #1e3a8a;
+      --new-fg: #bfdbfe;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      overflow-x: clip;
+    }
+    a { color: inherit; text-decoration: none; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 12px 16px;
+    }
+    .topbar-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand { min-width: 0; }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.25;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .period-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid var(--border);
+    }
+    .brand-sub {
+      margin-top: 2px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .top-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-box input {
+      width: 240px;
+      max-width: 100%;
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+    }
+    .search-box input:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 12px;
+      min-height: 36px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--surface-2); border-color: var(--primary); }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+    [data-theme="dark"] .btn-primary { color: #0b1220; }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 18px 16px 48px;
+    }
+    .kpi-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .kpi-pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-pill strong { color: var(--text); }
+    .kpi-pill.ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok);
+    }
+    .kpi-pill.ok strong { color: var(--ok); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .subject-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .card-title-wrap { min-width: 0; }
+    .subject-name {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+    .card-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .badge-new {
+      background: var(--new-bg);
+      color: var(--new-fg);
+      border-color: transparent;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .subject-sub {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .meta-chip {
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-weight: 600;
+    }
+    .progress-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .progress-label strong { color: var(--text); }
+    .progress-track {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 999px;
+      width: 0%;
+    }
+    .progress-fill.done-all { background: var(--ok-border); }
+
+    .set-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .set-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .set-chip:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .set-chip .s-new {
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: var(--new-bg);
+      color: var(--new-fg);
+      text-transform: uppercase;
+    }
+    .set-chip .s-done {
+      font-size: 10.5px;
+      color: var(--ok);
+      font-weight: 700;
+    }
+
+    .doc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .doc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      min-width: 0;
+    }
+    .doc-info { min-width: 0; }
+    .doc-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+    .doc-meta {
+      font-size: 11.8px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .card-foot {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .updated-at {
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      color: var(--muted);
+    }
+    .footer-note {
+      margin-top: 28px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .topbar { padding: 10px 12px; }
+      .brand h1 { font-size: 16px; }
+      .top-tools { width: 100%; }
+      .search-box { flex: 1 1 auto; }
+      .search-box input { width: 100%; }
+      .container { padding: 14px 10px 36px; }
+      .subject-card { padding: 14px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>
+          <span id="periodTitle">Thi-CK-261</span>
+          <span class="period-tag" id="periodBadge">Tổng hợp đề thi thử</span>
+        </h1>
+        <div class="brand-sub" id="periodSubtitle">Chọn môn học bên dưới để vào làm đề trực tiếp — tiến độ tự lưu trên trình duyệt của bạn.</div>
+      </div>
+      <div class="top-tools">
+        <label class="search-box" aria-label="Tìm môn học hoặc bộ đề">
+          <input type="search" id="searchInput" placeholder="Tìm môn học hoặc tên đề..." autocomplete="off" />
+        </label>
+        <button type="button" class="btn" id="btnTheme">Tối</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="kpi-strip" id="kpiStrip"></div>
+    <section class="grid" id="subjectGrid" aria-label="Danh sách môn học"></section>
+    <div class="empty-state hidden" id="emptyState" style="display:none"></div>
+    <p class="footer-note" id="footerNote">Tiến độ làm bài được lưu tự động trên trình duyệt hiện tại, không cần đăng nhập hay xuất tệp kết quả.</p>
+  </main>
+
+  <script id="hubCatalogData" type="application/json">{"period":"Thi-CK-261","slug":"thi-ck-261","description":"Chọn môn học bên dưới để vào làm đề trực tiếp — tiến độ tự lưu trên trình duyệt của bạn.","updatedAt":"2026-12-14","subjects":[{"slug":"he-truyen-dong-dien","name":"Hệ truyền động điện","updatedAt":"2026-12-14","docs":[{"file":"index.html","href":"mon/he-truyen-dong-dien/index.html","label":"","title":"Ngân hàng 13 bộ đề thi thử (620 câu) — Hệ truyền động điện","subtitle":"13 bộ đề · 620 câu · v7.0 · Đề 12 & 13: Mô phỏng CK chuẩn HK221 (40 câu/đề) · 100 hình SVG · Chạy mượt offline","version":"v7.0","storeKey":"htdd_exam620_v7","prevStoreKeys":["htdd_exam540_v6","htdd_exam500_v5","htdd_exam400_v4","htdd_exam300_v3","htdd_exam200_v2","htdd_exam50_v1"],"setCount":13,"questionCount":620,"svgCount":100,"hasNew":true,"sets":[{"key":"d1","label":"Đề 1","subtitle":"Tổng hợp chuẩn","count":50,"isNew":false},{"key":"d2","label":"Đề 2","subtitle":"Xử lý sự cố","count":50,"isNew":false},{"key":"d3","label":"Đề 3","subtitle":"Thiết kế & Chọn thiết bị","count":50,"isNew":false},{"key":"d4","label":"Đề 4","subtitle":"Bẫy nâng cao","count":50,"isNew":false},{"key":"d5","label":"Đề 5","subtitle":"Phân hóa đều · 9 bài","count":50,"isNew":false},{"key":"d6","label":"Đề 6","subtitle":"Nâng cao liên chương","count":50,"isNew":false},{"key":"d7","label":"Đề 7","subtitle":"Thi thật #1 · Tỉ lệ trang","count":50,"isNew":false},{"key":"d8","label":"Đề 8","subtitle":"Thi thật #2 · Chuẩn mở A4","count":50,"isNew":false},{"key":"d9","label":"Đề 9","subtitle":"Cực khó · Full VDC 50/50","count":50,"isNew":false},{"key":"d10","label":"Đề 10","subtitle":"Thi chuẩn #3 · Phổ điểm CK","count":50,"isNew":false},{"key":"d11","label":"Đề 11","subtitle":"Đề thi thật HK221 · 40 câu","count":40,"isNew":false},{"key":"d12","label":"Đề 12","subtitle":"Mô phỏng CK #1 · 40 câu","count":40,"isNew":true},{"key":"d13","label":"Đề 13","subtitle":"Mô phỏng CK #2 · 40 câu","count":40,"isNew":true}],"updatedAt":"2026-12-14"}]},{"slug":"nhap-mon-lap-trinh","name":"Nhập môn lập trình (C)","updatedAt":"2026-12-14","docs":[{"file":"index.html","href":"mon/nhap-mon-lap-trinh/index.html","label":"","title":"Nhập môn lập trình (C) · 6 đề thi thử","subtitle":"300 câu trắc nghiệm A/B/C/D · Đề 1–4 (TB → Khó → Thi thật) · Đề 5 chuẩn LMS · Đề 6 siêu khó · Chạy offline","version":"v2.0","storeKey":"nmlt_c_exam300_v2","prevStoreKeys":["nmlt_c_exam200_v1"],"setCount":6,"questionCount":300,"svgCount":189,"hasNew":true,"sets":[{"key":"d1","label":"Đề 1","subtitle":"Trung bình · Nền tảng","count":50,"isNew":false},{"key":"d2","label":"Đề 2","subtitle":"Khá · Vận dụng","count":50,"isNew":false},{"key":"d3","label":"Đề 3","subtitle":"Khó · Phân loại 8–10đ","count":50,"isNew":false},{"key":"d4","label":"Đề 4","subtitle":"Chuẩn đề thi thật","count":50,"isNew":false},{"key":"d5","label":"Đề 5","subtitle":"Tương đương LMS · Thiết kế mới","count":50,"isNew":true},{"key":"d6","label":"Đề 6","subtitle":"Siêu khó · Vượt Đề 3","count":50,"isNew":true}],"updatedAt":"2026-12-14"}]}]}</script>
+  <script>
+    (function () {
+      "use strict";
+      const THEME_KEY = "agy_exam_hub_theme";
+      let catalog = { period: "Thi-CK-261", slug: "thi-ck-261", description: "", updatedAt: "", subjects: [] };
+      try {
+        catalog = JSON.parse(document.getElementById("hubCatalogData").textContent || "{}");
+      } catch (_) {}
+
+      let theme = "light";
+      try {
+        const saved = localStorage.getItem(THEME_KEY);
+        if (saved === "dark" || saved === "light") theme = saved;
+      } catch (_) {}
+
+      function applyTheme() {
+        document.documentElement.setAttribute("data-theme", theme);
+        document.getElementById("btnTheme").textContent = theme === "dark" ? "Sáng" : "Tối";
+      }
+
+      function escHtml(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function readDocProgress(doc) {
+        const keys = [];
+        if (doc.storeKey) keys.push(doc.storeKey);
+        if (Array.isArray(doc.prevStoreKeys)) {
+          for (const k of doc.prevStoreKeys) if (k && !keys.includes(k)) keys.push(k);
+        }
+        let parsed = null;
+        for (const k of keys) {
+          try {
+            const raw = localStorage.getItem(k);
+            if (raw) {
+              parsed = JSON.parse(raw);
+              if (parsed && typeof parsed === "object" && parsed.sets) break;
+            }
+          } catch (_) {}
+        }
+        const bySet = {};
+        let done = 0;
+        if (parsed && parsed.sets && Array.isArray(doc.sets)) {
+          for (const s of doc.sets) {
+            const st = parsed.sets[s.key];
+            const ansCount = st && st.answers && typeof st.answers === "object"
+              ? Object.keys(st.answers).length
+              : 0;
+            bySet[s.key] = ansCount;
+            done += ansCount;
+          }
+        }
+        return { done, total: Number(doc.questionCount) || 0, bySet };
+      }
+
+      function normalizeSearch(str) {
+        return String(str || "")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/đ/g, "d");
+      }
+
+      function render() {
+        const subjects = Array.isArray(catalog.subjects) ? catalog.subjects : [];
+        const query = normalizeSearch(document.getElementById("searchInput").value.trim());
+
+        document.title = `${catalog.period || "Đợt thi"} — Tổng hợp đề thi thử`;
+        document.getElementById("periodTitle").textContent = catalog.period || "Đợt thi";
+        if (catalog.description) {
+          document.getElementById("periodSubtitle").textContent = catalog.description;
+        }
+
+        let totalSets = 0;
+        let totalQuestions = 0;
+        let totalDone = 0;
+        const progressCache = new Map();
+
+        for (const subj of subjects) {
+          let sSets = 0;
+          let sQs = 0;
+          let sDone = 0;
+          for (const doc of subj.docs || []) {
+            const prog = readDocProgress(doc);
+            progressCache.set(doc.href, prog);
+            sSets += Number(doc.setCount) || 0;
+            sQs += Number(doc.questionCount) || 0;
+            sDone += prog.done;
+          }
+          totalSets += sSets;
+          totalQuestions += sQs;
+          totalDone += sDone;
+        }
+
+        const kpiEl = document.getElementById("kpiStrip");
+        kpiEl.innerHTML = [
+          `<span class="kpi-pill"><strong>${subjects.length}</strong> môn học</span>`,
+          `<span class="kpi-pill"><strong>${totalSets}</strong> bộ đề</span>`,
+          `<span class="kpi-pill"><strong>${totalQuestions}</strong> câu hỏi</span>`,
+          `<span class="kpi-pill ${totalDone > 0 ? "ok" : ""}">Đã làm trên máy này: <strong>${totalDone} / ${totalQuestions}</strong></span>`,
+          catalog.updatedAt ? `<span class="kpi-pill">Cập nhật: <strong>${escHtml(catalog.updatedAt)}</strong></span>` : ""
+        ].join("");
+
+        const filtered = subjects.filter((subj) => {
+          if (!query) return true;
+          const haystack = [
+            subj.name,
+            subj.slug,
+            ...(subj.docs || []).flatMap((d) => [
+              d.title,
+              d.subtitle,
+              d.version,
+              ...(d.sets || []).map((s) => `${s.label} ${s.subtitle || ""}`)
+            ])
+          ].join(" ");
+          return normalizeSearch(haystack).includes(query);
+        });
+
+        const grid = document.getElementById("subjectGrid");
+        const empty = document.getElementById("emptyState");
+
+        if (filtered.length === 0) {
+          grid.innerHTML = "";
+          empty.style.display = "block";
+          empty.textContent = subjects.length === 0
+            ? "Chưa có môn học nào trong đợt thi này. Hãy thêm đề HTML vào thư mục mon/<ten-mon>/ rồi chạy cập nhật."
+            : "Không tìm thấy môn học hoặc bộ đề khớp với từ khóa vừa nhập.";
+          return;
+        }
+        empty.style.display = "none";
+
+        grid.innerHTML = filtered.map((subj) => {
+          const docs = subj.docs || [];
+          const singleDoc = docs.length === 1 ? docs[0] : null;
+          const subjSets = docs.reduce((a, d) => a + (Number(d.setCount) || 0), 0);
+          const subjQs = docs.reduce((a, d) => a + (Number(d.questionCount) || 0), 0);
+          const subjSvgs = docs.reduce((a, d) => a + (Number(d.svgCount) || 0), 0);
+          const subjDone = docs.reduce((a, d) => a + ((progressCache.get(d.href) || { done: 0 }).done), 0);
+          const pct = subjQs > 0 ? Math.min(100, Math.round((subjDone / subjQs) * 100)) : 0;
+          const hasNew = docs.some((d) => d.hasNew);
+
+          const badges = [];
+          if (singleDoc && singleDoc.version) {
+            badges.push(`<span class="badge">${escHtml(singleDoc.version)}</span>`);
+          } else if (docs.length > 1) {
+            badges.push(`<span class="badge">${docs.length} tệp đề</span>`);
+          }
+          if (hasNew) {
+            badges.push(`<span class="badge badge-new">Mới</span>`);
+          }
+
+          const metaChips = [
+            `<span class="meta-chip">${subjSets} bộ đề</span>`,
+            `<span class="meta-chip">${subjQs} câu</span>`
+          ];
+          if (subjSvgs > 0) {
+            metaChips.push(`<span class="meta-chip">${subjSvgs} hình SVG</span>`);
+          }
+
+          let bodyHtml = "";
+          if (singleDoc) {
+            const prog = progressCache.get(singleDoc.href) || { done: 0, total: subjQs, bySet: {} };
+            const setChipsHtml = (singleDoc.sets || []).map((s) => {
+              const sDone = prog.bySet[s.key] || 0;
+              const doneTag = sDone > 0 ? `<span class="s-done">${sDone}/${s.count}</span>` : "";
+              const newTag = s.isNew ? `<span class="s-new">Mới</span>` : "";
+              const tip = s.subtitle ? ` title="${escHtml(s.subtitle)}"` : "";
+              return `<a class="set-chip" href="${escHtml(singleDoc.href)}#set=${encodeURIComponent(s.key)}"${tip}>${escHtml(s.label)}${newTag}${doneTag}</a>`;
+            }).join("");
+
+            bodyHtml = `
+              ${singleDoc.subtitle ? `<p class="subject-sub">${escHtml(singleDoc.subtitle)}</p>` : ""}
+              <div class="meta-row">${metaChips.join("")}</div>
+              <div class="progress-wrap">
+                <div class="progress-label">
+                  <span>Tiến độ trên thiết bị này</span>
+                  <strong>${subjDone} / ${subjQs} câu (${pct}%)</strong>
+                </div>
+                <div class="progress-track" aria-hidden="true">
+                  <div class="progress-fill ${pct === 100 && subjQs > 0 ? "done-all" : ""}" style="width:${pct}%"></div>
+                </div>
+              </div>
+              <div class="set-chips">${setChipsHtml}</div>
+              <div class="card-foot">
+                <span class="updated-at">Cập nhật: ${escHtml(subj.updatedAt || singleDoc.updatedAt || "—")}</span>
+                <a class="btn btn-primary" href="${escHtml(singleDoc.href)}">Vào làm bài &#8594;</a>
+              </div>
+            `;
+          } else {
+            const rowsHtml = docs.map((d) => {
+              const prog = progressCache.get(d.href) || { done: 0, total: d.questionCount || 0 };
+              const ver = d.version ? ` · ${d.version}` : "";
+              const progTxt = prog.done > 0 ? ` · Đã làm ${prog.done}/${prog.total}` : "";
+              return `
+                <div class="doc-row">
+                  <div class="doc-info">
+                    <div class="doc-title">${escHtml(d.label || d.title || d.file)}</div>
+                    <div class="doc-meta">${d.setCount} bộ đề · ${d.questionCount} câu${escHtml(ver)}${escHtml(progTxt)}</div>
+                  </div>
+                  <a class="btn btn-primary" href="${escHtml(d.href)}">Mở &#8594;</a>
+                </div>
+              `;
+            }).join("");
+
+            bodyHtml = `
+              <div class="meta-row">${metaChips.join("")}</div>
+              <div class="progress-wrap">
+                <div class="progress-label">
+                  <span>Tổng tiến độ môn</span>
+                  <strong>${subjDone} / ${subjQs} câu (${pct}%)</strong>
+                </div>
+                <div class="progress-track" aria-hidden="true">
+                  <div class="progress-fill ${pct === 100 && subjQs > 0 ? "done-all" : ""}" style="width:${pct}%"></div>
+                </div>
+              </div>
+              <div class="doc-list">${rowsHtml}</div>
+              <div class="card-foot">
+                <span class="updated-at">Cập nhật: ${escHtml(subj.updatedAt || "—")}</span>
+                <span class="updated-at">${docs.length} mục đề</span>
+              </div>
+            `;
+          }
+
+          return `
+            <article class="subject-card">
+              <div class="card-head">
+                <div class="card-title-wrap">
+                  <h2 class="subject-name">${escHtml(subj.name)}</h2>
+                </div>
+                <div class="card-badges">${badges.join("")}</div>
+              </div>
+              ${bodyHtml}
+            </article>
+          `;
+        }).join("");
+      }
+
+      document.getElementById("btnTheme").addEventListener("click", () => {
+        theme = theme === "dark" ? "light" : "dark";
+        try { localStorage.setItem(THEME_KEY, theme); } catch (_) {}
+        applyTheme();
+      });
+
+      document.getElementById("searchInput").addEventListener("input", render);
+
+      // Refresh live progress when user returns via browser Back button (bfcache)
+      window.addEventListener("pageshow", render);
+
+      applyTheme();
+      render();
+
+      // When served over HTTP/HTTPS (e.g. GitHub Pages), fetch latest catalog.json to avoid stale HTML cache
+      if (location.protocol === "http:" || location.protocol === "https:") {
+        fetch("./catalog.json", { cache: "no-cache" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((fresh) => {
+            if (fresh && Array.isArray(fresh.subjects)) {
+              catalog = fresh;
+              render();
+            }
+          })
+          .catch(() => {});
+      }
+    })();
+  </script>
+</body>
+</html>
