@@ -763,17 +763,9 @@
 
       document.getElementById("searchInput").addEventListener("input", render);
 
-      // Refresh live progress when user returns via browser Back button (bfcache) or cloud sync updates
-      window.__HUB_GET_CATALOG__ = () => catalog;
-      window.addEventListener("pageshow", render);
-      window.addEventListener("agy-hub-sync", render);
-
-      applyTheme();
-      render();
-
-      // When served over HTTP/HTTPS (e.g. GitHub Pages), fetch latest catalog.json to avoid stale HTML cache
-      if (location.protocol === "http:" || location.protocol === "https:") {
-        fetch("./catalog.json", { cache: "no-cache" })
+      function refreshCatalogFromNet() {
+        if (location.protocol !== "http:" && location.protocol !== "https:") return;
+        fetch(`./catalog.json?t=${Date.now()}`, { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
           .then((fresh) => {
             if (fresh && Array.isArray(fresh.subjects)) {
@@ -783,6 +775,15 @@
           })
           .catch(() => {});
       }
+
+      // Refresh live progress & fresh catalog when returning via browser Back button (bfcache) or cloud sync
+      window.__HUB_GET_CATALOG__ = () => catalog;
+      window.addEventListener("pageshow", () => { render(); refreshCatalogFromNet(); });
+      window.addEventListener("agy-hub-sync", render);
+
+      applyTheme();
+      render();
+      refreshCatalogFromNet();
     })();
   </script>
   <script defer src="./sync.js"></script>
