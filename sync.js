@@ -1,6 +1,8 @@
 /*
  * Two-way Cloud Sync for Exam Hub (Phone <-> Laptop)
- * - Uses Firebase Auth (Google Sign-In) + Cloud Firestore (Spark free tier)
+ * - Uses Firebase Auth (Email/Password + Google Popup) + Cloud Firestore (Spark free tier)
+ * - NEVER calls signInWithRedirect cross-origin (avoids iOS Safari/Chrome storage-partitioning error)
+ * - Supports linking a password to an existing Google account so iPhone & Laptop share 1 account seamlessly
  * - Gracefully no-ops on file:// or offline (localStorage continues working 100%)
  * - Uses LWW-Element-Set merge per set/question so answering on 2 devices merges cleanly
  *   while explicit "Lam lai de nay" / "Lam lai cau sai" resets also propagate cleanly.
@@ -30,7 +32,7 @@
   const pageMeta = window.__EXAM_HUB_META__ || { mode: "hub" };
   const isExamPage = pageMeta.mode === "exam" && Boolean(pageMeta.storeKey);
 
-  // Capture raw Storage.prototype.setItem before hooking it
+  // Capture raw Storage methods before hooking setItem
   const rawSetItem = Storage.prototype.setItem;
   const rawGetItem = Storage.prototype.getItem;
 
@@ -68,7 +70,7 @@
     lsSet(META_PREFIX + storeKey, JSON.stringify(meta));
   }
 
-  // Canonical fingerprint ignoring volatile timer elapsedSec so idle timer ticks don't spam Firestore
+  // Canonical fingerprint ignoring volatile timer elapsedSec so idle ticks don't spam Firestore
   function meaningfulFingerprint(app) {
     if (!app || typeof app !== "object" || !app.sets) return "";
     const out = {
@@ -95,7 +97,6 @@
     return JSON.stringify(out);
   }
 
-  // Visible answers/flags fingerprint used to decide whether exam page needs a UI refresh
   function answersFlagsFingerprint(app) {
     if (!app || typeof app !== "object" || !app.sets) return "";
     const out = {};
@@ -112,7 +113,6 @@
     return JSON.stringify(out);
   }
 
-  // Diff previous local snapshot against next local snapshot to maintain LWW timestamps
   function updateMetaFromDiff(meta, prevApp, nextApp, now) {
     const m = {
       updatedAt: now,
@@ -144,7 +144,6 @@
       const prevAnsKeys = Object.keys(pa);
       const nextAnsKeys = Object.keys(na);
 
-      // Detect full set reset ("Lam lai de nay")
       if (prevAnsKeys.length > 0 && nextAnsKeys.length === 0) {
         m.resetTs[sk] = now;
         changedSet = true;
@@ -187,7 +186,6 @@
     return m;
   }
 
-  // Ensure every existing answer/flag has a baseline timestamp before first merge
   function seedMetaTimestamps(app, meta, fallbackTs) {
     if (!app || !app.sets) return meta;
     const base = meta.updatedAt || fallbackTs;
@@ -351,10 +349,8 @@
     return { app: mergedApp, meta: mergedMeta };
   }
 
-  // Expose merge helper for automated unit tests if needed
   window.__AGY_SYNC_TEST_API__ = { mergeExamData, updateMetaFromDiff, meaningfulFingerprint, answersFlagsFingerprint };
 
-  // Inject compact styling for sync button/status bar
   function injectSyncStyles() {
     if (document.getElementById("agySyncStyle")) return;
     const style = document.createElement("style");
@@ -365,8 +361,31 @@
       ".agy-sync-btn.is-signed { border-color: var(--ok-border, #22c55e) !important; background: var(--ok-bg, #f0fdf4) !important; color: var(--ok, #15803d) !important; }",
       ".agy-sync-btn.is-busy { opacity: 0.75; }",
       ".agy-sync-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }",
-      ".agy-sync-toast { position: fixed; right: 14px; bottom: 14px; z-index: 9999; max-width: 340px; padding: 10px 13px; border-radius: 10px; border: 1px solid var(--border, #cbd5e1); background: var(--surface, #fff); color: var(--text, #0f172a); box-shadow: 0 6px 20px rgba(0,0,0,0.18); font-size: 12.5px; display: flex; align-items: center; gap: 8px; line-height: 1.4; }",
+      ".agy-sync-toast { position: fixed; right: 14px; bottom: 14px; z-index: 9999; max-width: 350px; padding: 10px 13px; border-radius: 10px; border: 1px solid var(--border, #cbd5e1); background: var(--surface, #fff); color: var(--text, #0f172a); box-shadow: 0 6px 20px rgba(0,0,0,0.2); font-size: 12.5px; display: flex; align-items: center; gap: 8px; line-height: 1.4; }",
       ".agy-sync-toast button { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }",
+      ".agy-modal-backdrop { position: fixed; inset: 0; z-index: 10000; background: rgba(15, 23, 42, 0.55); display: flex; align-items: center; justify-content: center; padding: 14px; }",
+      ".agy-modal { width: 100%; max-width: 400px; max-height: 92dvh; overflow-y: auto; background: var(--surface, #fff); color: var(--text, #0f172a); border: 1px solid var(--border, #cbd5e1); border-radius: 14px; padding: 18px 18px 16px; box-shadow: 0 14px 36px rgba(0,0,0,0.28); font-family: inherit; }",
+      ".agy-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }",
+      ".agy-modal-head h3 { margin: 0; font-size: 15.5px; font-weight: 800; line-height: 1.3; }",
+      ".agy-modal-close { border: 1px solid var(--border, #cbd5e1); background: var(--surface-2, #f8fafc); color: var(--muted, #475569); border-radius: 7px; padding: 3px 9px; font-size: 14px; font-weight: 700; cursor: pointer; }",
+      ".agy-modal-sub { margin: 0 0 12px; font-size: 12.5px; color: var(--muted, #475569); line-height: 1.45; }",
+      ".agy-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }",
+      ".agy-field label { font-size: 12px; font-weight: 700; color: var(--text, #0f172a); }",
+      ".agy-field input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border, #cbd5e1); background: var(--surface-2, #f8fafc); color: var(--text, #0f172a); font-family: inherit; font-size: 14px; }",
+      ".agy-field input:focus { outline: 2px solid var(--primary, #1d4ed8); outline-offset: 1px; }",
+      ".agy-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }",
+      ".agy-row > button { flex: 1 1 0; min-height: 38px; padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; }",
+      ".agy-btn-pri { background: var(--primary, #1d4ed8) !important; border-color: var(--primary, #1d4ed8) !important; color: #fff !important; }",
+      "[data-theme='dark'] .agy-btn-pri { color: #0b1220 !important; }",
+      ".agy-btn-full { width: 100%; min-height: 38px; padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; }",
+      ".agy-divider { display: flex; align-items: center; gap: 8px; margin: 13px 0; color: var(--muted, #475569); font-size: 11.5px; }",
+      ".agy-divider::before, .agy-divider::after { content: ''; flex: 1; height: 1px; background: var(--border, #cbd5e1); }",
+      ".agy-msg { padding: 8px 10px; border-radius: 8px; font-size: 12.2px; line-height: 1.45; margin-bottom: 10px; border: 1px solid var(--border, #cbd5e1); background: var(--surface-2, #f8fafc); }",
+      ".agy-msg.err { border-color: var(--err-border, #ef4444); background: var(--err-bg, #fef2f2); color: var(--err, #b91c1c); }",
+      ".agy-msg.ok { border-color: var(--ok-border, #22c55e); background: var(--ok-bg, #f0fdf4); color: var(--ok, #15803d); }",
+      ".agy-link-btn { background: none !important; border: none !important; padding: 2px 0 !important; color: var(--primary, #1d4ed8) !important; font-size: 12px !important; font-weight: 600 !important; cursor: pointer; text-decoration: underline; }",
+      ".agy-box { padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border, #cbd5e1); background: var(--surface-2, #f8fafc); margin-bottom: 12px; }",
+      ".agy-box-title { font-size: 12.5px; font-weight: 800; margin: 0 0 6px; }",
       "@media (max-width: 920px), (max-height: 540px) { .agy-sync-btn { font-size: 11px; padding: 3.5px 7px; } }"
     ].join("\n");
     document.head.appendChild(style);
@@ -390,7 +409,7 @@
     if (actionLabel && typeof onAction === "function") {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "primary";
+      btn.className = "primary agy-btn-pri";
       btn.textContent = actionLabel;
       btn.addEventListener("click", () => {
         div.remove();
@@ -405,7 +424,6 @@
     }
   }
 
-  // Mount sync UI button cleanly in hub or exam page
   function createSyncButton() {
     injectSyncStyles();
     const wrap = document.createElement("span");
@@ -415,8 +433,8 @@
     btn.type = "button";
     btn.id = "btnCloudSync";
     btn.className = isExamPage ? "agy-sync-btn" : "btn agy-sync-btn";
-    btn.textContent = "Đồng bộ Google";
-    btn.title = "Đăng nhập Google để đồng bộ tiến độ giữa điện thoại và máy tính";
+    btn.innerHTML = "&#9729; Đồng bộ";
+    btn.title = "Đăng nhập để đồng bộ tiến độ giữa điện thoại và laptop";
     wrap.appendChild(btn);
 
     if (isExamPage) {
@@ -436,11 +454,6 @@
     return "Tài khoản";
   }
 
-  function isLikelyInAppBrowser() {
-    const ua = navigator.userAgent || "";
-    return /Zalo|FBAN|FBAV|Instagram|Line\/|MicroMessenger/i.test(ua);
-  }
-
   function readLocalWithFallback(storeKey, prevKeys) {
     const direct = safeParse(lsGet(storeKey));
     if (direct && direct.sets) return direct;
@@ -451,6 +464,35 @@
       }
     }
     return null;
+  }
+
+  function friendlyAuthError(err) {
+    const code = (err && err.code) || "";
+    if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+      return "Sai email hoặc mật khẩu. Nếu lần đầu dùng email này, hãy bấm \"Tạo tài khoản mới\" (hoặc đặt mật khẩu từ máy đã đăng nhập Google).";
+    }
+    if (code === "auth/email-already-in-use") {
+      return "Email này đã có tài khoản. Hãy bấm \"Đăng nhập\" — hoặc nếu bạn đã đăng nhập Google bằng email này trên laptop, hãy bấm \"Đã đồng bộ\" trên laptop để đặt mật khẩu cho iPhone.";
+    }
+    if (code === "auth/weak-password") {
+      return "Mật khẩu cần ít nhất 6 ký tự.";
+    }
+    if (code === "auth/invalid-email") {
+      return "Địa chỉ email chưa đúng định dạng.";
+    }
+    if (code === "auth/too-many-requests") {
+      return "Thử quá nhiều lần, vui lòng đợi một lát rồi thử lại.";
+    }
+    if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+      return "Trình duyệt điện thoại đang chặn cửa sổ bật lên Google. Bạn hãy dùng ô Email & Mật khẩu ở ngay phía trên — chạy mượt trên mọi máy iPhone/Android!";
+    }
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+      return "";
+    }
+    if (code === "auth/network-request-failed") {
+      return "Lỗi kết nối mạng. Vui lòng kiểm tra Wi-Fi/4G rồi thử lại.";
+    }
+    return `Không đăng nhập được (${code || "lỗi không xác định"}).`;
   }
 
   async function initCloudSync() {
@@ -477,13 +519,6 @@
     const provider = new fbAuth.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
 
-    // Handle redirect sign-in result if popup fell back to redirect
-    fbAuth.getRedirectResult(auth).catch((err) => {
-      if (err && err.code && err.code !== "auth/no-auth-event") {
-        showToast(`Đăng nhập chưa thành công (${err.code}).`, null, null, 5000);
-      }
-    });
-
     let currentUser = null;
     let activeUnsubs = [];
     let pageLoadMs = Date.now();
@@ -496,8 +531,8 @@
     function updateButtonUi() {
       btn.classList.remove("is-signed", "is-busy");
       if (!currentUser) {
-        btn.innerHTML = "&#9729; Đồng bộ Google";
-        btn.title = "Đăng nhập Google để đồng bộ tiến độ giữa điện thoại và laptop";
+        btn.innerHTML = "&#9729; Đồng bộ";
+        btn.title = "Đăng nhập (Email/Mật khẩu hoặc Google) để đồng bộ điện thoại và laptop";
         return;
       }
       const who = shortUserLabel(currentUser);
@@ -511,7 +546,250 @@
       } else {
         btn.innerHTML = `<span class="agy-sync-dot"></span>${isExamPage ? "Đã đồng bộ" : `Đã đồng bộ · ${who}`}`;
       }
-      btn.title = `Đang đồng bộ bằng ${currentUser.email || who}. Bấm để đăng xuất.`;
+      btn.title = `Đang đồng bộ bằng ${currentUser.email || who}. Bấm để xem tài khoản hoặc đăng xuất.`;
+    }
+
+    function closeModal() {
+      const existing = document.getElementById("agySyncModal");
+      if (existing) existing.remove();
+    }
+
+    function openSyncModal() {
+      closeModal();
+      const backdrop = document.createElement("div");
+      backdrop.id = "agySyncModal";
+      backdrop.className = "agy-modal-backdrop";
+      backdrop.setAttribute("role", "dialog");
+      backdrop.setAttribute("aria-modal", "true");
+
+      const modal = document.createElement("div");
+      modal.className = "agy-modal";
+      // Prevent exam-shell.html global keydown shortcuts (A-D, 1-4, F, arrows) while typing in modal
+      modal.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") e.stopPropagation();
+      });
+      backdrop.appendChild(modal);
+
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          closeModal();
+          document.removeEventListener("keydown", onKey);
+        }
+      };
+      document.addEventListener("keydown", onKey);
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) {
+          closeModal();
+          document.removeEventListener("keydown", onKey);
+        }
+      });
+
+      const head = document.createElement("div");
+      head.className = "agy-modal-head";
+      const h3 = document.createElement("h3");
+      h3.textContent = currentUser ? "Tài khoản đồng bộ" : "Đồng bộ điện thoại & laptop";
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "agy-modal-close";
+      closeBtn.textContent = "✕";
+      closeBtn.setAttribute("aria-label", "Đóng");
+      closeBtn.addEventListener("click", () => {
+        closeModal();
+        document.removeEventListener("keydown", onKey);
+      });
+      head.appendChild(h3);
+      head.appendChild(closeBtn);
+      modal.appendChild(head);
+
+      const msgEl = document.createElement("div");
+      msgEl.className = "agy-msg";
+      msgEl.style.display = "none";
+      const setMsg = (text, tone) => {
+        if (!text) { msgEl.style.display = "none"; return; }
+        msgEl.textContent = text;
+        msgEl.className = `agy-msg ${tone || ""}`;
+        msgEl.style.display = "block";
+      };
+
+      if (currentUser) {
+        // Logged-in account view
+        const sub = document.createElement("p");
+        sub.className = "agy-modal-sub";
+        sub.textContent = `Đang tự động đồng bộ mọi bài làm bằng tài khoản: ${currentUser.email || shortUserLabel(currentUser)}`;
+        modal.appendChild(sub);
+        modal.appendChild(msgEl);
+
+        const hasPassword = Array.isArray(currentUser.providerData)
+          && currentUser.providerData.some((p) => p && p.providerId === "password");
+
+        if (!hasPassword && currentUser.email) {
+          const box = document.createElement("div");
+          box.className = "agy-box";
+          box.innerHTML = `
+            <div class="agy-box-title">Đặt mật khẩu để đăng nhập trên iPhone / Safari</div>
+            <p class="agy-modal-sub" style="margin-bottom:8px">Bạn đang đăng nhập bằng Google. Đặt thêm mật khẩu 1 lần cho email <strong></strong> để trên iPhone chỉ cần nhập Email + Mật khẩu là đồng bộ chung tài khoản này (không bị lỗi chặn popup).</p>
+            <div class="agy-field">
+              <label for="agyLinkPwd">Mật khẩu mới (ít nhất 6 ký tự)</label>
+              <input id="agyLinkPwd" type="password" minlength="6" autocomplete="new-password" placeholder="Nhập mật khẩu muốn đặt..." />
+            </div>
+            <button type="button" id="agyBtnLinkPwd" class="agy-btn-full agy-btn-pri">Lưu mật khẩu cho tài khoản này</button>
+          `;
+          box.querySelector("strong").textContent = currentUser.email;
+          modal.appendChild(box);
+
+          box.querySelector("#agyBtnLinkPwd").addEventListener("click", async () => {
+            const pwd = box.querySelector("#agyLinkPwd").value;
+            if (!pwd || pwd.length < 6) {
+              setMsg("Mật khẩu cần ít nhất 6 ký tự.", "err");
+              return;
+            }
+            const btnLink = box.querySelector("#agyBtnLinkPwd");
+            btnLink.disabled = true;
+            setMsg("Đang lưu mật khẩu...", "");
+            try {
+              const cred = fbAuth.EmailAuthProvider.credential(currentUser.email, pwd);
+              try {
+                await fbAuth.linkWithCredential(currentUser, cred);
+              } catch (linkErr) {
+                if (linkErr && linkErr.code === "auth/requires-recent-login") {
+                  await fbAuth.reauthenticateWithPopup(currentUser, provider);
+                  await fbAuth.linkWithCredential(currentUser, cred);
+                } else {
+                  throw linkErr;
+                }
+              }
+              box.remove();
+              setMsg(`Đã đặt mật khẩu xong! Trên iPhone bạn mở web, bấm "Đồng bộ" rồi đăng nhập bằng ${currentUser.email} + mật khẩu vừa tạo.`, "ok");
+            } catch (err) {
+              btnLink.disabled = false;
+              setMsg(friendlyAuthError(err) || "Không lưu được mật khẩu.", "err");
+            }
+          });
+        } else {
+          const okBox = document.createElement("div");
+          okBox.className = "agy-msg ok";
+          okBox.textContent = "Tài khoản này đã sẵn sàng đăng nhập bằng Email & Mật khẩu trên cả iPhone, Android và laptop.";
+          modal.appendChild(okBox);
+        }
+
+        const outBtn = document.createElement("button");
+        outBtn.type = "button";
+        outBtn.className = "agy-btn-full";
+        outBtn.textContent = "Đăng xuất đồng bộ trên thiết bị này";
+        outBtn.addEventListener("click", async () => {
+          try {
+            await fbAuth.signOut(auth);
+            closeModal();
+            document.removeEventListener("keydown", onKey);
+            showToast("Đã đăng xuất đồng bộ. Bài làm đã lưu trên máy vẫn giữ nguyên.", null, null, 3500);
+          } catch (_) {}
+        });
+        modal.appendChild(outBtn);
+      } else {
+        // Logged-out sign-in view (Email/Password primary + Google Popup secondary, NO signInWithRedirect)
+        const sub = document.createElement("p");
+        sub.className = "agy-modal-sub";
+        sub.textContent = "Đăng nhập cùng 1 tài khoản trên điện thoại và laptop để tự động gộp tiến độ. Khuyên dùng Email & Mật khẩu vì chạy mượt trên mọi trình duyệt (kể cả iPhone Safari/Chrome).";
+        modal.appendChild(sub);
+        modal.appendChild(msgEl);
+
+        const form = document.createElement("form");
+        form.innerHTML = `
+          <div class="agy-field">
+            <label for="agyEmail">Email</label>
+            <input id="agyEmail" type="email" required autocomplete="username" placeholder="vd: tenban@gmail.com" />
+          </div>
+          <div class="agy-field">
+            <label for="agyPwd">Mật khẩu (tối thiểu 6 ký tự)</label>
+            <input id="agyPwd" type="password" required minlength="6" autocomplete="current-password" placeholder="Nhập mật khẩu..." />
+          </div>
+          <div class="agy-row" style="margin-top:6px">
+            <button type="submit" id="agyBtnLogin" class="agy-btn-pri">Đăng nhập</button>
+            <button type="button" id="agyBtnSignup">Tạo tài khoản mới</button>
+          </div>
+          <div style="margin-top:8px;text-align:right">
+            <button type="button" id="agyBtnForgot" class="agy-link-btn">Quên mật khẩu?</button>
+          </div>
+        `;
+        modal.appendChild(form);
+
+        const emailIn = form.querySelector("#agyEmail");
+        const pwdIn = form.querySelector("#agyPwd");
+        const loginBtn = form.querySelector("#agyBtnLogin");
+        const signupBtn = form.querySelector("#agyBtnSignup");
+        const forgotBtn = form.querySelector("#agyBtnForgot");
+
+        const setBusy = (busy) => {
+          loginBtn.disabled = busy;
+          signupBtn.disabled = busy;
+          googleBtn.disabled = busy;
+        };
+
+        const runEmailAuth = async (isSignup) => {
+          const email = emailIn.value.trim();
+          const pwd = pwdIn.value;
+          if (!email) { setMsg("Vui lòng nhập email.", "err"); emailIn.focus(); return; }
+          if (!pwd || pwd.length < 6) { setMsg("Mật khẩu cần tối thiểu 6 ký tự.", "err"); pwdIn.focus(); return; }
+          setBusy(true);
+          setMsg(isSignup ? "Đang tạo tài khoản..." : "Đang đăng nhập...", "");
+          try {
+            if (isSignup) {
+              await fbAuth.createUserWithEmailAndPassword(auth, email, pwd);
+            } else {
+              await fbAuth.signInWithEmailAndPassword(auth, email, pwd);
+            }
+            closeModal();
+            document.removeEventListener("keydown", onKey);
+            showToast("Đăng nhập thành công — đang đồng bộ tiến độ!", null, null, 3500);
+          } catch (err) {
+            setBusy(false);
+            setMsg(friendlyAuthError(err), "err");
+          }
+        };
+
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          runEmailAuth(false);
+        });
+        signupBtn.addEventListener("click", () => runEmailAuth(true));
+        forgotBtn.addEventListener("click", async () => {
+          const email = emailIn.value.trim();
+          if (!email) { setMsg("Hãy nhập email của bạn trước rồi bấm Quên mật khẩu.", "err"); emailIn.focus(); return; }
+          try {
+            await fbAuth.sendPasswordResetEmail(auth, email);
+            setMsg(`Đã gửi email đặt lại mật khẩu tới ${email}. Kiểm tra cả mục Spam nếu chưa thấy.`, "ok");
+          } catch (err) {
+            setMsg(friendlyAuthError(err), "err");
+          }
+        });
+
+        const div = document.createElement("div");
+        div.className = "agy-divider";
+        div.textContent = "hoặc trên máy tính";
+        modal.appendChild(div);
+
+        const googleBtn = document.createElement("button");
+        googleBtn.type = "button";
+        googleBtn.className = "agy-btn-full";
+        googleBtn.textContent = "Đăng nhập nhanh bằng Google";
+        googleBtn.addEventListener("click", async () => {
+          setBusy(true);
+          setMsg("Đang mở cửa sổ đăng nhập Google...", "");
+          try {
+            await fbAuth.signInWithPopup(auth, provider);
+            closeModal();
+            document.removeEventListener("keydown", onKey);
+            showToast("Đăng nhập Google thành công — đang đồng bộ!", null, null, 3500);
+          } catch (err) {
+            setBusy(false);
+            const m = friendlyAuthError(err);
+            setMsg(m, m ? "err" : "");
+          }
+        });
+        modal.appendChild(googleBtn);
+      }
+
+      document.body.appendChild(backdrop);
     }
 
     async function pushStoreKey(user, storeKey, appData, metaData) {
@@ -556,7 +834,6 @@
       const remoteMeta = snapData && snapData.meta ? snapData.meta : { updatedAt: (snapData && snapData.updatedAt) || 0 };
 
       if (!remoteApp) {
-        // Cloud empty — seed cloud with local progress if any answers exist
         if (localNow && answersFlagsFingerprint(localNow)) {
           const seededMeta = seedMetaTimestamps(localNow, localMeta, Date.now());
           writeMeta(storeKey, seededMeta);
@@ -577,7 +854,6 @@
       lastLocalApp = merged.app;
       applyMergedExamToLocal(storeKey, merged.app, merged.meta);
 
-      // Push back if merged result has local answers that remote didn't have yet
       if (afterFp !== beforeRemoteFp) {
         pushStoreKey(user, storeKey, merged.app, merged.meta);
       } else {
@@ -586,7 +862,6 @@
         updateButtonUi();
       }
 
-      // If remote brought visible changes that the current in-memory exam page hasn't rendered yet:
       if (afterFp !== beforeLocalFp) {
         const reloadGuardKey = `agy_sync_fp_${storeKey}`;
         const lastReloadedFp = sessionStorage.getItem(reloadGuardKey);
@@ -704,7 +979,6 @@
       activeUnsubs.push(unsub);
     }
 
-    // Hook localStorage.setItem on exam pages so every answer/flag/reset triggers smart debounced sync
     if (isExamPage) {
       const targetKey = pageMeta.storeKey;
       Storage.prototype.setItem = function (key, value) {
@@ -739,7 +1013,6 @@
         }, DEBOUNCE_MS);
       };
 
-      // Flush pending debounced save when leaving or hiding tab (e.g. switching from phone to laptop)
       const flushNow = () => {
         if (!debounceTimer || !currentUser) return;
         clearTimeout(debounceTimer);
@@ -754,42 +1027,7 @@
       });
     }
 
-    btn.addEventListener("click", async () => {
-      if (currentUser) {
-        const email = currentUser.email || shortUserLabel(currentUser);
-        if (!confirm(`Đang đồng bộ bằng tài khoản ${email}.\nBạn có muốn đăng xuất đồng bộ trên thiết bị này không?\n(Tiến độ đã lưu trên máy vẫn giữ nguyên.)`)) {
-          return;
-        }
-        try {
-          await fbAuth.signOut(auth);
-          showToast("Đã đăng xuất đồng bộ. Bài làm vẫn lưu cục bộ trên máy.", null, null, 3500);
-        } catch (_) {}
-        return;
-      }
-
-      if (isLikelyInAppBrowser()) {
-        showToast("Trình duyệt trong Zalo/Messenger hay chặn đăng nhập Google. Hãy bấm dấu 3 chấm → Mở bằng Chrome/Safari nhé!", null, null, 7000);
-      }
-
-      syncStatus = "syncing";
-      updateButtonUi();
-      try {
-        await fbAuth.signInWithPopup(auth, provider);
-      } catch (err) {
-        const code = err && err.code ? err.code : "";
-        if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
-          try {
-            await fbAuth.signInWithRedirect(auth, provider);
-            return;
-          } catch (_) {}
-        }
-        syncStatus = "idle";
-        updateButtonUi();
-        if (code && code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
-          showToast(`Không đăng nhập được (${code}). Hãy thử mở bằng Chrome/Safari.`, null, null, 6000);
-        }
-      }
-    });
+    btn.addEventListener("click", openSyncModal);
 
     fbAuth.onAuthStateChanged(auth, (user) => {
       for (const u of activeUnsubs) { try { u(); } catch (_) {} }
