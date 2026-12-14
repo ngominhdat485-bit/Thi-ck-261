@@ -675,15 +675,17 @@
             metaChips.push(`<span class="meta-chip">${subjSvgs} hình SVG</span>`);
           }
 
+          const docUrl = (d) => d.version ? `${d.href}?v=${encodeURIComponent(d.version)}` : d.href;
           let bodyHtml = "";
           if (singleDoc) {
             const prog = progressCache.get(singleDoc.href) || { done: 0, total: subjQs, bySet: {} };
+            const sUrl = docUrl(singleDoc);
             const setChipsHtml = (singleDoc.sets || []).map((s) => {
               const sDone = prog.bySet[s.key] || 0;
               const doneTag = sDone > 0 ? `<span class="s-done">${sDone}/${s.count}</span>` : "";
               const newTag = s.isNew ? `<span class="s-new">Mới</span>` : "";
               const tip = s.subtitle ? ` title="${escHtml(s.subtitle)}"` : "";
-              return `<a class="set-chip" href="${escHtml(singleDoc.href)}#set=${encodeURIComponent(s.key)}"${tip}>${escHtml(s.label)}${newTag}${doneTag}</a>`;
+              return `<a class="set-chip" href="${escHtml(sUrl)}#set=${encodeURIComponent(s.key)}"${tip}>${escHtml(s.label)}${newTag}${doneTag}</a>`;
             }).join("");
 
             bodyHtml = `
@@ -701,7 +703,7 @@
               <div class="set-chips">${setChipsHtml}</div>
               <div class="card-foot">
                 <span class="updated-at">Cập nhật: ${escHtml(subj.updatedAt || singleDoc.updatedAt || "—")}</span>
-                <a class="btn btn-primary" href="${escHtml(singleDoc.href)}">Vào làm bài &#8594;</a>
+                <a class="btn btn-primary" href="${escHtml(sUrl)}">Vào làm bài &#8594;</a>
               </div>
             `;
           } else {
@@ -715,7 +717,7 @@
                     <div class="doc-title">${escHtml(d.label || d.title || d.file)}</div>
                     <div class="doc-meta">${d.setCount} bộ đề · ${d.questionCount} câu${escHtml(ver)}${escHtml(progTxt)}</div>
                   </div>
-                  <a class="btn btn-primary" href="${escHtml(d.href)}">Mở &#8594;</a>
+                  <a class="btn btn-primary" href="${escHtml(docUrl(d))}">Mở &#8594;</a>
                 </div>
               `;
             }).join("");
