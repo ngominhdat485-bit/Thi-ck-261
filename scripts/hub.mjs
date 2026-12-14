@@ -126,7 +126,8 @@ function patchExamHtml(rawHtml) {
     .replace(/\r?\n?<!-- HUB_STYLE_START -->[\s\S]*?<!-- HUB_STYLE_END -->/g, "")
     .replace(/\r?\n?<!-- HUB_BACK_START -->[\s\S]*?<!-- HUB_BACK_END -->/g, "")
     .replace(/\r?\n?<!-- HUB_MB_BACK_START -->[\s\S]*?<!-- HUB_MB_BACK_END -->/g, "")
-    .replace(/\r?\n?<!-- HUB_HASH_START -->[\s\S]*?<!-- HUB_HASH_END -->/g, "");
+    .replace(/\r?\n?<!-- HUB_HASH_START -->[\s\S]*?<!-- HUB_HASH_END -->/g, "")
+    .replace(/\r?\n?<!-- HUB_SYNC_START -->[\s\S]*?<!-- HUB_SYNC_END -->/g, "");
 
   const hubStyle = [
     "<!-- HUB_STYLE_START -->",
@@ -172,6 +173,26 @@ function patchExamHtml(rawHtml) {
     "<!-- HUB_HASH_END -->"
   ].join("\n");
 
+  const storeKeyM = html.match(/STORE_KEY\s*=\s*["']([^"']+)["']/);
+  const prevKeysM = html.match(/PREV_STORE_KEYS\s*=\s*(\[[\s\S]*?\])/);
+  const metaObj = {
+    mode: "exam",
+    storeKey: storeKeyM ? storeKeyM[1] : "",
+    prevStoreKeys: []
+  };
+  if (prevKeysM) {
+    try {
+      const parsedPrev = JSON.parse(prevKeysM[1]);
+      if (Array.isArray(parsedPrev)) metaObj.prevStoreKeys = parsedPrev;
+    } catch {}
+  }
+  const syncBlock = [
+    "<!-- HUB_SYNC_START -->",
+    `<script>window.__EXAM_HUB_META__=${JSON.stringify(metaObj).replace(/<\/script>/gi, "<\\/script>")};</script>`,
+    '<script defer src="../../sync.js"></script>',
+    "<!-- HUB_SYNC_END -->"
+  ].join("\n");
+
   if (/<\/head>/i.test(html)) {
     html = html.replace(/<\/head>/i, `${hubStyle}\n</head>`);
   }
@@ -182,7 +203,7 @@ function patchExamHtml(rawHtml) {
     html = html.replace(/<div class="mb-btns">\s*/i, (m) => `${m}${mbBackLink}\n      `);
   }
   if (/<\/body>/i.test(html)) {
-    html = html.replace(/<\/body>/i, `${hashScript}\n</body>`);
+    html = html.replace(/<\/body>/i, `${hashScript}\n${syncBlock}\n</body>`);
   }
 
   return { text: html, hasBom };
@@ -439,6 +460,9 @@ function cmdNewPeriod(opts) {
   fs.copyFileSync(path.join(HUB_ROOT, ".nojekyll"), path.join(outDir, ".nojekyll"));
   fs.copyFileSync(path.join(HUB_ROOT, ".gitignore"), path.join(outDir, ".gitignore"));
   fs.copyFileSync(__filename, path.join(outDir, "scripts", "hub.mjs"));
+  if (fs.existsSync(path.join(HUB_ROOT, "sync.js"))) {
+    fs.copyFileSync(path.join(HUB_ROOT, "sync.js"), path.join(outDir, "sync.js"));
+  }
   if (fs.existsSync(path.join(HUB_ROOT, "README.md"))) {
     fs.copyFileSync(path.join(HUB_ROOT, "README.md"), path.join(outDir, "README.md"));
   }

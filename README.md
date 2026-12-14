@@ -4,6 +4,7 @@ Trang web tĩnh gom toàn bộ đề thi thử HTML của đợt thi **Thi-CK-26
 
 ## Cấu trúc thư mục
 - `index.html`: Trang chủ chọn môn, tìm kiếm, xem tiến độ đã làm trên thiết bị hiện tại.
+- `sync.js`: Đồng bộ 2 chiều qua Firebase (Đăng nhập Google → Firestore `thi-exam-hub`), tự trộn tiến độ giữa điện thoại và laptop, tự bỏ qua an toàn khi mở offline.
 - `catalog.json`: Danh mục môn và bộ đề (được `scripts/hub.mjs` tự động sinh).
 - `mon/<slug-mon>/index.html`: Trang đề thi thử đầy đủ của môn đó (giữ nguyên toàn bộ tính năng của đề HTML, ẩn nút `Xuất KQ`, thêm nút `← Danh sách môn`).
 - `scripts/hub.mjs`: Công cụ Node.js không phụ thuộc gói ngoài để thêm/cập nhật môn và tạo đợt thi mới.
