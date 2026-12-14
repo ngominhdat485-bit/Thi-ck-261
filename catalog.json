@@ -201,6 +201,37 @@
           "updatedAt": "2026-12-14"
         }
       ]
+    },
+    {
+      "slug": "co-hoc-ky-thuat",
+      "name": "Cơ học kỹ thuật",
+      "updatedAt": "2026-12-14",
+      "docs": [
+        {
+          "file": "index.html",
+          "href": "mon/co-hoc-ky-thuat/index.html",
+          "label": "",
+          "title": "Cơ học kỹ thuật — Ngân hàng bài tập theo chương",
+          "subtitle": "281 bài tập từ toàn bộ giáo trình & slide · Bỏ ma sát · Ch.12 cho sẵn thế năng V",
+          "version": "v1.0",
+          "storeKey": "chkt_all_ex_v1",
+          "prevStoreKeys": [],
+          "setCount": 1,
+          "questionCount": 281,
+          "svgCount": 279,
+          "hasNew": true,
+          "sets": [
+            {
+              "key": "all-ch",
+              "label": "Toàn bộ bài tập (Ch.1–12)",
+              "subtitle": "Tổng hợp 281 câu theo thứ tự Chương 1–12 · Bỏ ma sát · Ch.12 cho sẵn V",
+              "count": 281,
+              "isNew": true
+            }
+          ],
+          "updatedAt": "2026-12-14"
+        }
+      ]
     }
   ]
 }
