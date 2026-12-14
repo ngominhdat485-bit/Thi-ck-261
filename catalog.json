@@ -135,18 +135,19 @@
           "file": "index.html",
           "href": "mon/nhap-mon-lap-trinh/index.html",
           "label": "",
-          "title": "Nhập môn lập trình (C) · 11 đề thi thử",
-          "subtitle": "575 câu trắc nghiệm A/B/C/D · Đề 1–6 (300 câu) + Đề 7 LMS + Đề 8–9 Mở rộng + Đề 10–11 Mô phỏng mới · Chạy offline",
-          "version": "v4.0",
-          "storeKey": "nmlt_c_exam575_v4",
+          "title": "Nhập môn lập trình (C) · 12 đề thi thử",
+          "subtitle": "625 câu trắc nghiệm A/B/C/D · Đề 1–11 (575 câu) + Đề 12: Full lý thuyết Dễ→Khó (50 câu) · Chạy offline",
+          "version": "v5.0",
+          "storeKey": "nmlt_c_exam625_v5",
           "prevStoreKeys": [
+            "nmlt_c_exam575_v4",
             "nmlt_c_exam355_v3",
             "nmlt_c_exam300_v2",
             "nmlt_c_exam200_v1"
           ],
-          "setCount": 11,
-          "questionCount": 575,
-          "svgCount": 389,
+          "setCount": 12,
+          "questionCount": 625,
+          "svgCount": 397,
           "hasNew": true,
           "sets": [
             {
@@ -203,27 +204,34 @@
               "label": "Đề 8",
               "subtitle": "Đề mở rộng CO1003 · Phần 1 (55 câu)",
               "count": 55,
-              "isNew": true
+              "isNew": false
             },
             {
               "key": "d9",
               "label": "Đề 9",
               "subtitle": "Đề mở rộng CO1003 · Phần 2 (55 câu)",
               "count": 55,
-              "isNew": true
+              "isNew": false
             },
             {
               "key": "d10",
               "label": "Đề 10",
               "subtitle": "Mô phỏng LMS & Mở rộng #1 · 55 câu",
               "count": 55,
-              "isNew": true
+              "isNew": false
             },
             {
               "key": "d11",
               "label": "Đề 11",
               "subtitle": "Mô phỏng nâng cao LMS & Mở rộng #2 · 55 câu",
               "count": 55,
+              "isNew": false
+            },
+            {
+              "key": "d12",
+              "label": "Đề 12",
+              "subtitle": "Full lý thuyết · Dễ → Khó (50 câu)",
+              "count": 50,
               "isNew": true
             }
           ],
