@@ -256,11 +256,12 @@
           "file": "index.html",
           "href": "mon/co-hoc-ky-thuat/index.html",
           "label": "",
-          "title": "Cơ học kỹ thuật — Ngân hàng bài tập & 4 Đề thi thử CK",
-          "subtitle": "5 tab · 369 câu · v2.2 · 281 bài tập theo chương + 4 Đề CK (22 câu/90p, Đề CK 4 thi thật nộp bài mới chấm)",
-          "version": "v2.2",
-          "storeKey": "chkt_exam369_v2",
+          "title": "Cơ học kỹ thuật — Ngân hàng bài tập & 4 Đề thi thử CK (Ch.6–12)",
+          "subtitle": "5 tab · 369 câu · v3.0 · 4 Đề CK chuẩn phạm vi từ Chương 6 Song phẳng đến Chương 12 (22 câu/90p, 2 lý thuyết, Đề CK 4 thi thật)",
+          "version": "v3.0",
+          "storeKey": "chkt_exam369_v3",
           "prevStoreKeys": [
+            "chkt_exam369_v2",
             "chkt_all_ex_v1"
           ],
           "setCount": 5,
@@ -278,28 +279,28 @@
             {
               "key": "ck1",
               "label": "Đề CK 1",
-              "subtitle": "22 câu · 90p · Xem đáp án ngay",
+              "subtitle": "22 câu (Ch.6–12) · 90p · Xem đáp án ngay",
               "count": 22,
               "isNew": true
             },
             {
               "key": "ck2",
               "label": "Đề CK 2",
-              "subtitle": "22 câu · 90p · Xem đáp án ngay",
+              "subtitle": "22 câu (Ch.6–12) · 90p · Xem đáp án ngay",
               "count": 22,
               "isNew": true
             },
             {
               "key": "ck3",
               "label": "Đề CK 3",
-              "subtitle": "22 câu · 90p · Xem đáp án ngay",
+              "subtitle": "22 câu (Ch.6–12) · 90p · Xem đáp án ngay",
               "count": 22,
               "isNew": true
             },
             {
               "key": "ck4",
               "label": "Đề CK 4 (Thi thật)",
-              "subtitle": "22 câu · 90p · Nộp bài mới chấm",
+              "subtitle": "22 câu (Ch.6–12) · 90p · Nộp bài mới chấm",
               "count": 22,
               "isNew": true
             }
