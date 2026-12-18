@@ -2,7 +2,7 @@
   "period": "Thi-CK-261",
   "slug": "thi-ck-261",
   "description": "Chọn môn học bên dưới để vào làm đề trực tiếp — tiến độ tự lưu trên trình duyệt của bạn.",
-  "updatedAt": "2026-12-18",
+  "updatedAt": "2026-12-19",
   "subjects": [
     {
       "slug": "he-truyen-dong-dien",
@@ -250,23 +250,24 @@
     {
       "slug": "co-hoc-ky-thuat",
       "name": "Cơ học kỹ thuật",
-      "updatedAt": "2026-12-17",
+      "updatedAt": "2026-12-19",
       "docs": [
         {
           "file": "index.html",
           "href": "mon/co-hoc-ky-thuat/index.html",
           "label": "",
-          "title": "Cơ học kỹ thuật — Ngân hàng bài tập & 4 Đề thi thử CK (Ch.6–12)",
-          "subtitle": "5 tab · 369 câu · v3.0 · 4 Đề CK chuẩn phạm vi từ Chương 6 Song phẳng đến Chương 12 (22 câu/90p, 2 lý thuyết, Đề CK 4 thi thật)",
-          "version": "v3.0",
-          "storeKey": "chkt_exam369_v3",
+          "title": "Cơ học kỹ thuật — Ngân hàng bài tập & 5 Đề thi thử CK (Ch.6–12)",
+          "subtitle": "6 tab · 391 câu · v4.0 · 5 Đề CK (Ch.6–12, 22 câu/90p) · Đã ẩn nhãn gợi ý & tên công thức để tự làm",
+          "version": "v4.0",
+          "storeKey": "chkt_exam391_v4",
           "prevStoreKeys": [
+            "chkt_exam369_v3",
             "chkt_exam369_v2",
             "chkt_all_ex_v1"
           ],
-          "setCount": 5,
-          "questionCount": 369,
-          "svgCount": 359,
+          "setCount": 6,
+          "questionCount": 391,
+          "svgCount": 379,
           "hasNew": true,
           "sets": [
             {
@@ -281,31 +282,38 @@
               "label": "Đề CK 1",
               "subtitle": "22 câu (Ch.6–12) · 90p · Xem đáp án ngay",
               "count": 22,
-              "isNew": true
+              "isNew": false
             },
             {
               "key": "ck2",
               "label": "Đề CK 2",
               "subtitle": "22 câu (Ch.6–12) · 90p · Xem đáp án ngay",
               "count": 22,
-              "isNew": true
+              "isNew": false
             },
             {
               "key": "ck3",
               "label": "Đề CK 3",
               "subtitle": "22 câu (Ch.6–12) · 90p · Xem đáp án ngay",
               "count": 22,
-              "isNew": true
+              "isNew": false
             },
             {
               "key": "ck4",
               "label": "Đề CK 4 (Thi thật)",
               "subtitle": "22 câu (Ch.6–12) · 90p · Nộp bài mới chấm",
               "count": 22,
+              "isNew": false
+            },
+            {
+              "key": "ck5",
+              "label": "Đề CK 5 (Thi thật)",
+              "subtitle": "22 câu · 90 phút · Ch.6–12 · Nguồn mới hoàn toàn · Nộp cuối giờ",
+              "count": 22,
               "isNew": true
             }
           ],
-          "updatedAt": "2026-12-17"
+          "updatedAt": "2026-12-19"
         }
       ]
     },
