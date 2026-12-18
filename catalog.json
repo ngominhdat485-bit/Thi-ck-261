@@ -2,7 +2,7 @@
   "period": "Thi-CK-261",
   "slug": "thi-ck-261",
   "description": "Chọn môn học bên dưới để vào làm đề trực tiếp — tiến độ tự lưu trên trình duyệt của bạn.",
-  "updatedAt": "2026-12-17",
+  "updatedAt": "2026-12-18",
   "subjects": [
     {
       "slug": "he-truyen-dong-dien",
@@ -306,6 +306,58 @@
             }
           ],
           "updatedAt": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "slug": "triet-hoc-mac-lenin",
+      "name": "Triết học Mác – Lênin (SP1031)",
+      "updatedAt": "2026-12-18",
+      "docs": [
+        {
+          "file": "index.html",
+          "href": "mon/triet-hoc-mac-lenin/index.html",
+          "label": "",
+          "title": "Triết học Mác – Lênin (SP1031) · 4 đề thi thử chuẩn HCMUT",
+          "subtitle": "4 bộ đề · 160 câu · v1.0 · Chuẩn CK HCMUT (40 câu / 50 phút · 70% LO1 · 30% LO2) · Phạm vi HK261 · Chạy offline",
+          "version": "v1.0",
+          "storeKey": "thml_sp1031_exam160_v1",
+          "prevStoreKeys": [],
+          "setCount": 4,
+          "questionCount": 160,
+          "svgCount": 0,
+          "hasNew": true,
+          "sets": [
+            {
+              "key": "d1",
+              "label": "Đề 1",
+              "subtitle": "Chuẩn HCMUT #1 · Nền tảng bao quát (40 câu · 50p)",
+              "count": 40,
+              "isNew": true
+            },
+            {
+              "key": "d2",
+              "label": "Đề 2",
+              "subtitle": "Chuẩn HCMUT #2 · So sánh trường phái (40 câu · 50p)",
+              "count": 40,
+              "isNew": true
+            },
+            {
+              "key": "d3",
+              "label": "Đề 3",
+              "subtitle": "Chuẩn HCMUT #3 · PPL & Thực tiễn VN (40 câu · 50p)",
+              "count": 40,
+              "isNew": true
+            },
+            {
+              "key": "d4",
+              "label": "Đề 4",
+              "subtitle": "Chuẩn HCMUT #4 · Phân loại 8–10đ (40 câu · 50p)",
+              "count": 40,
+              "isNew": true
+            }
+          ],
+          "updatedAt": "2026-12-18"
         }
       ]
     }
