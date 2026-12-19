@@ -256,17 +256,18 @@
           "file": "index.html",
           "href": "mon/co-hoc-ky-thuat/index.html",
           "label": "",
-          "title": "Cơ học kỹ thuật — Ngân hàng bài tập & 5 Đề thi thử CK (Ch.6–12)",
-          "subtitle": "6 tab · 391 câu · v4.0 · 5 Đề CK (Ch.6–12, 22 câu/90p) · Đã ẩn nhãn gợi ý & tên công thức để tự làm",
-          "version": "v4.0",
-          "storeKey": "chkt_exam391_v4",
+          "title": "Cơ học kỹ thuật — Ngân hàng BT, 5 Đề CK & Đề Drive thầy Hiền",
+          "subtitle": "8 tab · 454 câu · v5.0 · MớI: 63 câu BKEL thầy Hiền từ Drive (Động học + Động lực học, không ma sát, ẩn gợi ý)",
+          "version": "v5.0",
+          "storeKey": "chkt_exam454_v5",
           "prevStoreKeys": [
+            "chkt_exam391_v4",
             "chkt_exam369_v3",
             "chkt_exam369_v2",
             "chkt_all_ex_v1"
           ],
-          "setCount": 6,
-          "questionCount": 391,
+          "setCount": 8,
+          "questionCount": 454,
           "svgCount": 379,
           "hasNew": true,
           "sets": [
@@ -310,6 +311,20 @@
               "label": "Đề CK 5 (Thi thật)",
               "subtitle": "22 câu · 90 phút · Ch.6–12 · Nguồn mới hoàn toàn · Nộp cuối giờ",
               "count": 22,
+              "isNew": false
+            },
+            {
+              "key": "drive-dh",
+              "label": "Drive · Động học",
+              "subtitle": "36 câu BKEL thầy Hiền · CĐSP (26) + CĐPH (10) · Có hình gốc & lời giải chi tiết",
+              "count": 36,
+              "isNew": true
+            },
+            {
+              "key": "drive-dlh",
+              "label": "Drive · Động lực học",
+              "subtitle": "27 câu BKEL thầy Hiền · PTVP (8) + ĐLH Đề 1 & 2 (19) · Đã lọc bỏ 3 câu ma sát",
+              "count": 27,
               "isNew": true
             }
           ],
