@@ -1,11 +1,12 @@
 /*
- * Two-way Cloud Sync for Exam Hub (Phone <-> Laptop)
+ * Two-way Cloud Sync v2 for Exam Hub (Phone <-> Laptop)
  * - Uses Firebase Auth (Email/Password + Google Popup) + Cloud Firestore (Spark free tier)
  * - NEVER calls signInWithRedirect cross-origin (avoids iOS Safari/Chrome storage-partitioning error)
- * - Supports linking a password to an existing Google account so iPhone & Laptop share 1 account seamlessly
- * - Gracefully no-ops on file:// or offline (localStorage continues working 100%)
- * - Uses LWW-Element-Set merge per set/question so answering on 2 devices merges cleanly
- *   while explicit "Lam lai de nay" / "Lam lai cau sai" resets also propagate cleanly.
+ * - Installs localStorage hook SYNCHRONOUSLY before Firebase loads and separates inMemoryApp vs
+ *   canonicalApp so the 10-second exam timer save() NEVER clobbers remote progress or creates fake tombstones
+ * - Reconciles across [storeKey, ...prevStoreKeys] in both localStorage & Firestore so version bumps
+ *   (v1 -> v2 -> ... -> v6) preserve & sync progress seamlessly across devices
+ * - Syncs answers, flags, submitted state, and explicit resets via LWW-Element-Set CRDT
  */
 (function () {
   "use strict";
@@ -22,7 +23,7 @@
   const FB_VER = "11.6.0";
   const FB_CDN = `https://www.gstatic.com/firebasejs/${FB_VER}`;
   const META_PREFIX = "agy_sync_meta_v1__";
-  const DEBOUNCE_MS = 900;
+  const DEBOUNCE_MS = 800;
 
   // Skip cloud sync on file:// (offline standalone open)
   if (location.protocol !== "http:" && location.protocol !== "https:") {
@@ -32,7 +33,7 @@
   const pageMeta = window.__EXAM_HUB_META__ || { mode: "hub" };
   const isExamPage = pageMeta.mode === "exam" && Boolean(pageMeta.storeKey);
 
-  // Capture raw Storage methods before hooking setItem
+  // Capture raw Storage methods BEFORE hooking setItem
   const rawSetItem = Storage.prototype.setItem;
   const rawGetItem = Storage.prototype.getItem;
 
@@ -53,21 +54,68 @@
     }
   }
 
-  function readMeta(storeKey) {
-    const m = safeParse(lsGet(META_PREFIX + storeKey));
+  function cloneJson(obj) {
+    if (!obj) return null;
+    try { return JSON.parse(JSON.stringify(obj)); } catch (_) { return null; }
+  }
+
+  function emptyMeta() {
     return {
-      updatedAt: (m && Number(m.updatedAt)) || 0,
-      ansTs: (m && m.ansTs && typeof m.ansTs === "object") ? m.ansTs : {},
-      delTs: (m && m.delTs && typeof m.delTs === "object") ? m.delTs : {},
-      resetTs: (m && m.resetTs && typeof m.resetTs === "object") ? m.resetTs : {},
-      flagTs: (m && m.flagTs && typeof m.flagTs === "object") ? m.flagTs : {},
-      flagDelTs: (m && m.flagDelTs && typeof m.flagDelTs === "object") ? m.flagDelTs : {},
-      setTs: (m && m.setTs && typeof m.setTs === "object") ? m.setTs : {}
+      updatedAt: 0,
+      ansTs: {},
+      delTs: {},
+      resetTs: {},
+      flagTs: {},
+      flagDelTs: {},
+      subTs: {},
+      setTs: {}
     };
   }
 
+  function normalizeMeta(m) {
+    const src = m && typeof m === "object" ? m : {};
+    return {
+      updatedAt: Number(src.updatedAt) || 0,
+      ansTs: src.ansTs && typeof src.ansTs === "object" ? src.ansTs : {},
+      delTs: src.delTs && typeof src.delTs === "object" ? src.delTs : {},
+      resetTs: src.resetTs && typeof src.resetTs === "object" ? src.resetTs : {},
+      flagTs: src.flagTs && typeof src.flagTs === "object" ? src.flagTs : {},
+      flagDelTs: src.flagDelTs && typeof src.flagDelTs === "object" ? src.flagDelTs : {},
+      subTs: src.subTs && typeof src.subTs === "object" ? src.subTs : {},
+      setTs: src.setTs && typeof src.setTs === "object" ? src.setTs : {}
+    };
+  }
+
+  function readMeta(storeKey) {
+    return normalizeMeta(safeParse(lsGet(META_PREFIX + storeKey)));
+  }
+
   function writeMeta(storeKey, meta) {
-    lsSet(META_PREFIX + storeKey, JSON.stringify(meta));
+    lsSet(META_PREFIX + storeKey, JSON.stringify(normalizeMeta(meta)));
+  }
+
+  function hasAnyProgress(app) {
+    if (!app || typeof app !== "object" || !app.sets) return false;
+    for (const k of Object.keys(app.sets)) {
+      const s = app.sets[k];
+      if (!s || typeof s !== "object") continue;
+      if (s.answers && Object.keys(s.answers).length > 0) return true;
+      if (s.flags && Object.keys(s.flags).some((q) => Boolean(s.flags[q]))) return true;
+      if (s.submitted === true) return true;
+    }
+    return false;
+  }
+
+  function countAppAnswers(app) {
+    if (!app || typeof app !== "object" || !app.sets) return 0;
+    let total = 0;
+    for (const k of Object.keys(app.sets)) {
+      const s = app.sets[k];
+      if (s && s.answers && typeof s.answers === "object") {
+        total += Object.keys(s.answers).length;
+      }
+    }
+    return total;
   }
 
   // Canonical fingerprint ignoring volatile timer elapsedSec so idle ticks don't spam Firestore
@@ -78,8 +126,7 @@
       theme: app.theme || "",
       sets: {}
     };
-    const keys = Object.keys(app.sets).sort();
-    for (const k of keys) {
+    for (const k of Object.keys(app.sets).sort()) {
       const s = app.sets[k] || {};
       const ans = s.answers && typeof s.answers === "object" ? s.answers : {};
       const flg = s.flags && typeof s.flags === "object" ? s.flags : {};
@@ -90,6 +137,7 @@
       out.sets[k] = {
         answers: sortedAns,
         flags: sortedFlg,
+        submitted: Boolean(s.submitted),
         order: Array.isArray(s.order) ? s.order : [],
         cur: Number(s.cur) || 0
       };
@@ -97,6 +145,7 @@
     return JSON.stringify(out);
   }
 
+  // Visible answers/flags/submitted fingerprint used to decide whether exam page needs a UI refresh
   function answersFlagsFingerprint(app) {
     if (!app || typeof app !== "object" || !app.sets) return "";
     const out = {};
@@ -108,12 +157,99 @@
       for (const qid of Object.keys(ans).sort()) sa[qid] = ans[qid];
       const sf = {};
       for (const qid of Object.keys(flg).sort()) if (flg[qid]) sf[qid] = true;
-      out[k] = { a: sa, f: sf };
+      out[k] = { a: sa, f: sf, sub: Boolean(s.submitted) };
     }
     return JSON.stringify(out);
   }
 
-  function updateMetaFromDiff(meta, prevApp, nextApp, now) {
+  // Extract page's embedded SETS definition on exam pages so migrated/merged states always align
+  let cachedPageSets = null;
+  function getPageSets() {
+    if (!isExamPage) return null;
+    if (cachedPageSets) return cachedPageSets;
+    try {
+      const el = document.getElementById("examSetsData");
+      if (!el || !el.textContent) return null;
+      const parsed = JSON.parse(el.textContent);
+      if (Array.isArray(parsed)) {
+        cachedPageSets = parsed.map((s) => ({
+          key: s.key,
+          qIds: Array.isArray(s.questions) ? s.questions.map((q) => q.id) : []
+        }));
+      }
+    } catch (_) {}
+    return cachedPageSets;
+  }
+
+  // Align an app object to the current exam page's SETS so exam-shell.html never discards a set
+  // due to ss.order.length !== s.questions.length after a version bump (e.g. v4 -> v5).
+  function alignAppToPageSets(app, pageSetsOverride) {
+    if (!app || typeof app !== "object" || !app.sets) return app;
+    const pSets = pageSetsOverride || getPageSets();
+    if (!Array.isArray(pSets) || pSets.length === 0) return app;
+
+    const aligned = cloneJson(app);
+    if (!aligned.sets) aligned.sets = {};
+    const validSetKeys = new Set(pSets.map((s) => s.key));
+    if (!validSetKeys.has(aligned.activeKey)) {
+      aligned.activeKey = pSets[0].key;
+    }
+
+    for (const s of pSets) {
+      const validIds = new Set(s.qIds);
+      const curSet = aligned.sets[s.key];
+      if (!curSet || typeof curSet !== "object") {
+        aligned.sets[s.key] = {
+          order: s.qIds.slice(),
+          answers: {},
+          flags: {},
+          cur: 0,
+          filter: "all",
+          levelFilter: "all",
+          elapsedSec: 0,
+          timerPaused: false,
+          submitted: false
+        };
+        continue;
+      }
+
+      const oldOrder = Array.isArray(curSet.order) ? curSet.order : [];
+      const seen = new Set();
+      const nextOrder = [];
+      for (const id of oldOrder) {
+        if (validIds.has(id) && !seen.has(id)) {
+          seen.add(id);
+          nextOrder.push(id);
+        }
+      }
+      for (const id of s.qIds) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          nextOrder.push(id);
+        }
+      }
+
+      const cleanAns = {};
+      for (const qid of Object.keys(curSet.answers || {})) {
+        if (validIds.has(qid)) cleanAns[qid] = curSet.answers[qid];
+      }
+      const cleanFlags = {};
+      for (const qid of Object.keys(curSet.flags || {})) {
+        if (validIds.has(qid) && curSet.flags[qid]) cleanFlags[qid] = true;
+      }
+
+      curSet.order = nextOrder;
+      curSet.answers = cleanAns;
+      curSet.flags = cleanFlags;
+      if (typeof curSet.cur !== "number" || curSet.cur < 0 || curSet.cur >= nextOrder.length) {
+        curSet.cur = 0;
+      }
+    }
+    return aligned;
+  }
+
+  function updateMetaFromDiff(metaRaw, prevApp, nextApp, now) {
+    const meta = normalizeMeta(metaRaw);
     const m = {
       updatedAt: now,
       ansTs: { ...meta.ansTs },
@@ -121,6 +257,7 @@
       resetTs: { ...meta.resetTs },
       flagTs: { ...meta.flagTs },
       flagDelTs: { ...meta.flagDelTs },
+      subTs: { ...meta.subTs },
       setTs: { ...meta.setTs }
     };
     const prevSets = (prevApp && prevApp.sets) || {};
@@ -128,8 +265,8 @@
     const allKeys = new Set([...Object.keys(prevSets), ...Object.keys(nextSets)]);
 
     for (const sk of allKeys) {
-      const ps = prevSets[sk] || { answers: {}, flags: {} };
-      const ns = nextSets[sk] || { answers: {}, flags: {} };
+      const ps = prevSets[sk] || { answers: {}, flags: {}, submitted: false };
+      const ns = nextSets[sk] || { answers: {}, flags: {}, submitted: false };
       const pa = ps.answers || {};
       const na = ns.answers || {};
       const pf = ps.flags || {};
@@ -175,6 +312,11 @@
         }
       }
 
+      if (Boolean(ps.submitted) !== Boolean(ns.submitted)) {
+        m.subTs[sk] = now;
+        changedSet = true;
+      }
+
       if (changedSet || ps.cur !== ns.cur) {
         m.setTs[sk] = now;
       }
@@ -186,7 +328,90 @@
     return m;
   }
 
-  function seedMetaTimestamps(app, meta, fallbackTs) {
+  // Apply ONLY the real local delta (prevMemApp -> nextMemApp) on top of canonicalApp/canonicalMeta.
+  // This prevents stale in-memory state from ever deleting un-reloaded remote answers!
+  function applyLocalDeltaToCanonical(canonicalAppRaw, canonicalMetaRaw, prevMemApp, nextMemApp, now) {
+    const baseApp = cloneJson(canonicalAppRaw || nextMemApp);
+    if (!baseApp.sets) baseApp.sets = {};
+    const m = updateMetaFromDiff(canonicalMetaRaw, prevMemApp, nextMemApp, now);
+
+    baseApp.activeKey = nextMemApp.activeKey;
+    baseApp.mode = nextMemApp.mode;
+    baseApp.theme = nextMemApp.theme;
+    baseApp.showSummary = nextMemApp.showSummary;
+    baseApp.summaryScope = nextMemApp.summaryScope;
+
+    const prevSets = (prevMemApp && prevMemApp.sets) || {};
+    const nextSets = (nextMemApp && nextMemApp.sets) || {};
+
+    for (const sk of Object.keys(nextSets)) {
+      const ps = prevSets[sk] || { answers: {}, flags: {}, submitted: false };
+      const ns = nextSets[sk] || { answers: {}, flags: {}, submitted: false };
+      const pa = ps.answers || {};
+      const na = ns.answers || {};
+      const pf = ps.flags || {};
+      const nf = ns.flags || {};
+
+      if (!baseApp.sets[sk]) {
+        baseApp.sets[sk] = cloneJson(ns);
+        continue;
+      }
+
+      const cs = baseApp.sets[sk];
+      if (!cs.answers) cs.answers = {};
+      if (!cs.flags) cs.flags = {};
+
+      const prevAnsKeys = Object.keys(pa);
+      const nextAnsKeys = Object.keys(na);
+
+      // Full reset on this device ("Lam lai de nay")
+      if (prevAnsKeys.length > 0 && nextAnsKeys.length === 0) {
+        cs.answers = {};
+        cs.flags = {};
+        cs.submitted = false;
+        cs.elapsedSec = 0;
+      } else {
+        for (const qid of nextAnsKeys) {
+          if (pa[qid] !== na[qid]) {
+            cs.answers[qid] = na[qid];
+          }
+        }
+        for (const qid of prevAnsKeys) {
+          if (na[qid] === undefined) {
+            delete cs.answers[qid];
+          }
+        }
+        for (const qid of Object.keys(nf)) {
+          if (Boolean(nf[qid]) && !pf[qid]) {
+            cs.flags[qid] = true;
+          }
+        }
+        for (const qid of Object.keys(pf)) {
+          if (pf[qid] && !nf[qid]) {
+            delete cs.flags[qid];
+          }
+        }
+        if (Boolean(ps.submitted) !== Boolean(ns.submitted)) {
+          cs.submitted = Boolean(ns.submitted);
+        }
+        cs.elapsedSec = Math.max(Number(cs.elapsedSec) || 0, Number(ns.elapsedSec) || 0);
+      }
+
+      cs.cur = ns.cur;
+      cs.filter = ns.filter;
+      cs.levelFilter = ns.levelFilter;
+      if (ns.chapFilter !== undefined) cs.chapFilter = ns.chapFilter;
+      cs.timerPaused = ns.timerPaused;
+      if (Array.isArray(ns.order) && ns.order.length >= (Array.isArray(cs.order) ? cs.order.length : 0)) {
+        cs.order = ns.order.slice();
+      }
+    }
+
+    return { app: baseApp, meta: m };
+  }
+
+  function seedMetaTimestamps(app, metaRaw, fallbackTs) {
+    const meta = normalizeMeta(metaRaw);
     if (!app || !app.sets) return meta;
     const base = meta.updatedAt || fallbackTs;
     const m = {
@@ -196,6 +421,7 @@
       resetTs: { ...meta.resetTs },
       flagTs: { ...meta.flagTs },
       flagDelTs: { ...meta.flagDelTs },
+      subTs: { ...meta.subTs },
       setTs: { ...meta.setTs }
     };
     for (const sk of Object.keys(app.sets)) {
@@ -208,6 +434,7 @@
       for (const qid of Object.keys(s.flags || {})) {
         if (s.flags[qid] && !fTs[qid]) fTs[qid] = base;
       }
+      if (s.submitted && !m.subTs[sk]) m.subTs[sk] = base;
       m.ansTs[sk] = aTs;
       m.flagTs[sk] = fTs;
     }
@@ -217,11 +444,11 @@
   // Pure LWW-Element-Set merge between local and remote exam progress
   function mergeExamData(localApp, localMetaRaw, remoteApp, remoteMetaRaw) {
     if (!localApp && !remoteApp) return null;
-    if (!remoteApp) return { app: localApp, meta: localMetaRaw };
-    if (!localApp) return { app: remoteApp, meta: remoteMetaRaw };
+    if (!remoteApp) return { app: localApp, meta: normalizeMeta(localMetaRaw) };
+    if (!localApp) return { app: remoteApp, meta: normalizeMeta(remoteMetaRaw) };
 
-    const lm = seedMetaTimestamps(localApp, localMetaRaw, localMetaRaw.updatedAt || 1);
-    const rm = seedMetaTimestamps(remoteApp, remoteMetaRaw, remoteMetaRaw.updatedAt || 1);
+    const lm = seedMetaTimestamps(localApp, localMetaRaw, (localMetaRaw && localMetaRaw.updatedAt) || 1);
+    const rm = seedMetaTimestamps(remoteApp, remoteMetaRaw, (remoteMetaRaw && remoteMetaRaw.updatedAt) || 1);
     const localNewerGlobal = (lm.updatedAt || 0) >= (rm.updatedAt || 0);
 
     const mergedApp = {
@@ -237,6 +464,7 @@
       resetTs: {},
       flagTs: {},
       flagDelTs: {},
+      subTs: {},
       setTs: {}
     };
 
@@ -248,22 +476,24 @@
       const ls = lSets[sk];
       const rs = rSets[sk];
       if (!ls) {
-        mergedApp.sets[sk] = rs;
+        mergedApp.sets[sk] = cloneJson(rs);
         mergedMeta.ansTs[sk] = { ...(rm.ansTs[sk] || {}) };
         mergedMeta.delTs[sk] = { ...(rm.delTs[sk] || {}) };
         mergedMeta.resetTs[sk] = rm.resetTs[sk] || 0;
         mergedMeta.flagTs[sk] = { ...(rm.flagTs[sk] || {}) };
         mergedMeta.flagDelTs[sk] = { ...(rm.flagDelTs[sk] || {}) };
+        mergedMeta.subTs[sk] = rm.subTs[sk] || 0;
         mergedMeta.setTs[sk] = rm.setTs[sk] || 0;
         continue;
       }
       if (!rs) {
-        mergedApp.sets[sk] = ls;
+        mergedApp.sets[sk] = cloneJson(ls);
         mergedMeta.ansTs[sk] = { ...(lm.ansTs[sk] || {}) };
         mergedMeta.delTs[sk] = { ...(lm.delTs[sk] || {}) };
         mergedMeta.resetTs[sk] = lm.resetTs[sk] || 0;
         mergedMeta.flagTs[sk] = { ...(lm.flagTs[sk] || {}) };
         mergedMeta.flagDelTs[sk] = { ...(lm.flagDelTs[sk] || {}) };
+        mergedMeta.subTs[sk] = lm.subTs[sk] || 0;
         mergedMeta.setTs[sk] = lm.setTs[sk] || 0;
         continue;
       }
@@ -323,6 +553,19 @@
         }
       }
 
+      // Merge submitted state (for submit-to-grade sets like Triet hoc De 5 / Co hoc)
+      const lSubTs = Number(lm.subTs[sk]) || (ls.submitted ? (lm.updatedAt || 1) : 0);
+      const rSubTs = Number(rm.subTs[sk]) || (rs.submitted ? (rm.updatedAt || 1) : 0);
+      const winSubTs = Math.max(lSubTs, rSubTs);
+      let nextSubmitted = false;
+      if (maxReset > winSubTs) {
+        nextSubmitted = false;
+      } else if (winSubTs > 0) {
+        nextSubmitted = rSubTs > lSubTs ? Boolean(rs.submitted) : Boolean(ls.submitted);
+      } else {
+        nextSubmitted = Boolean(ls.submitted || rs.submitted);
+      }
+
       const lSetTs = Number(lm.setTs[sk]) || lm.updatedAt || 0;
       const rSetTs = Number(rm.setTs[sk]) || rm.updatedAt || 0;
       const baseSet = rSetTs > lSetTs ? rs : ls;
@@ -330,11 +573,17 @@
         ? 0
         : Math.max(Number(ls.elapsedSec) || 0, Number(rs.elapsedSec) || 0);
 
+      // Prefer the longer order (newer version with more questions)
+      const lOrd = Array.isArray(ls.order) ? ls.order : [];
+      const rOrd = Array.isArray(rs.order) ? rs.order : [];
+      const bestOrder = rOrd.length > lOrd.length ? rOrd.slice() : lOrd.slice();
+
       mergedApp.sets[sk] = {
         ...baseSet,
-        order: Array.isArray(ls.order) && ls.order.length ? ls.order : (rs.order || []),
+        order: bestOrder,
         answers: nextAns,
         flags: nextFlags,
+        submitted: nextSubmitted,
         elapsedSec
       };
 
@@ -343,13 +592,138 @@
       mergedMeta.resetTs[sk] = maxReset;
       mergedMeta.flagTs[sk] = nextFlagTs;
       mergedMeta.flagDelTs[sk] = nextFlagDelTs;
+      mergedMeta.subTs[sk] = Math.max(winSubTs, maxReset);
       mergedMeta.setTs[sk] = Math.max(lSetTs, rSetTs);
     }
 
     return { app: mergedApp, meta: mergedMeta };
   }
 
-  window.__AGY_SYNC_TEST_API__ = { mergeExamData, updateMetaFromDiff, meaningfulFingerprint, answersFlagsFingerprint };
+  // Collect & merge all versions [storeKey, ...prevStoreKeys] from localStorage
+  function collectLocalVersions(storeKey, prevKeys) {
+    const keys = [storeKey, ...(Array.isArray(prevKeys) ? prevKeys : [])].filter(Boolean);
+    const seen = new Set();
+    let acc = null;
+    // Merge oldest -> newest so newest metadata wins ties cleanly
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const k = keys[i];
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const appObj = safeParse(lsGet(k));
+      if (!appObj || !appObj.sets) continue;
+      const metaObj = readMeta(k);
+      if (!acc) {
+        acc = { app: appObj, meta: metaObj };
+      } else {
+        acc = mergeExamData(acc.app, acc.meta, appObj, metaObj);
+      }
+    }
+    return acc;
+  }
+
+  // Collect & merge all versions [storeKey, ...prevStoreKeys] from Firestore remoteMap
+  function collectRemoteVersions(remoteMap, storeKey, prevKeys) {
+    if (!remoteMap) return null;
+    const keys = [storeKey, ...(Array.isArray(prevKeys) ? prevKeys : [])].filter(Boolean);
+    const seen = new Set();
+    let acc = null;
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const k = keys[i];
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const docData = remoteMap.get(k);
+      if (!docData || !docData.app || !docData.app.sets) continue;
+      const rMeta = normalizeMeta(docData.meta || { updatedAt: Number(docData.updatedAt) || 0 });
+      if (!acc) {
+        acc = { app: docData.app, meta: rMeta };
+      } else {
+        acc = mergeExamData(acc.app, acc.meta, docData.app, rMeta);
+      }
+    }
+    return acc;
+  }
+
+  // --- Synchronous Exam-Page localStorage Guard (installed BEFORE async Firebase imports!) ---
+  const examHookState = {
+    inMemoryApp: null,
+    canonicalApp: null,
+    canonicalMeta: emptyMeta(),
+    isInternalWrite: false,
+    pendingRemoteReload: false,
+    onDirtyLocalChange: null
+  };
+
+  if (isExamPage) {
+    const targetKey = pageMeta.storeKey;
+    const bootLocal = collectLocalVersions(targetKey, pageMeta.prevStoreKeys);
+    examHookState.inMemoryApp = bootLocal ? cloneJson(bootLocal.app) : safeParse(lsGet(targetKey));
+    examHookState.canonicalApp = bootLocal ? cloneJson(bootLocal.app) : safeParse(lsGet(targetKey));
+    examHookState.canonicalMeta = bootLocal ? bootLocal.meta : readMeta(targetKey);
+
+    Storage.prototype.setItem = function (key, value) {
+      rawSetItem.call(this, key, value);
+      if (this !== localStorage || examHookState.isInternalWrite || key !== targetKey) return;
+
+      const nextMem = safeParse(value);
+      if (!nextMem || !nextMem.sets) return;
+
+      const prevMemFp = meaningfulFingerprint(examHookState.inMemoryApp);
+      const nextMemFp = meaningfulFingerprint(nextMem);
+
+      // Case A: Stale 10-second timer save() — NO real user action in this tab!
+      if (prevMemFp === nextMemFp) {
+        examHookState.inMemoryApp = nextMem;
+        // Re-protect localStorage if canonicalApp already has newer answers merged from another device!
+        if (examHookState.canonicalApp && answersFlagsFingerprint(examHookState.canonicalApp) !== answersFlagsFingerprint(nextMem)) {
+          examHookState.isInternalWrite = true;
+          try {
+            rawSetItem.call(localStorage, targetKey, JSON.stringify(examHookState.canonicalApp));
+          } finally {
+            examHookState.isInternalWrite = false;
+          }
+        }
+        return;
+      }
+
+      // Case B: Genuine user action (answer / flag / submit / reset) — diff ONLY against inMemoryApp!
+      const now = Date.now();
+      const updated = applyLocalDeltaToCanonical(
+        examHookState.canonicalApp || examHookState.inMemoryApp,
+        examHookState.canonicalMeta,
+        examHookState.inMemoryApp,
+        nextMem,
+        now
+      );
+      examHookState.inMemoryApp = nextMem;
+      examHookState.canonicalApp = alignAppToPageSets(updated.app);
+      examHookState.canonicalMeta = updated.meta;
+
+      examHookState.isInternalWrite = true;
+      try {
+        rawSetItem.call(localStorage, targetKey, JSON.stringify(examHookState.canonicalApp));
+        writeMeta(targetKey, examHookState.canonicalMeta);
+      } finally {
+        examHookState.isInternalWrite = false;
+      }
+
+      if (typeof examHookState.onDirtyLocalChange === "function") {
+        examHookState.onDirtyLocalChange();
+      }
+    };
+  }
+
+  window.__AGY_SYNC_TEST_API__ = {
+    mergeExamData,
+    updateMetaFromDiff,
+    applyLocalDeltaToCanonical,
+    alignAppToPageSets,
+    collectLocalVersions,
+    collectRemoteVersions,
+    hasAnyProgress,
+    meaningfulFingerprint,
+    answersFlagsFingerprint,
+    examHookState
+  };
 
   function injectSyncStyles() {
     if (document.getElementById("agySyncStyle")) return;
@@ -364,11 +738,13 @@
       ".agy-sync-toast { position: fixed; right: 14px; bottom: 14px; z-index: 9999; max-width: 350px; padding: 10px 13px; border-radius: 10px; border: 1px solid var(--border, #cbd5e1); background: var(--surface, #fff); color: var(--text, #0f172a); box-shadow: 0 6px 20px rgba(0,0,0,0.2); font-size: 12.5px; display: flex; align-items: center; gap: 8px; line-height: 1.4; }",
       ".agy-sync-toast button { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }",
       ".agy-modal-backdrop { position: fixed; inset: 0; z-index: 10000; background: rgba(15, 23, 42, 0.55); display: flex; align-items: center; justify-content: center; padding: 14px; }",
-      ".agy-modal { width: 100%; max-width: 400px; max-height: 92dvh; overflow-y: auto; background: var(--surface, #fff); color: var(--text, #0f172a); border: 1px solid var(--border, #cbd5e1); border-radius: 14px; padding: 18px 18px 16px; box-shadow: 0 14px 36px rgba(0,0,0,0.28); font-family: inherit; }",
+      ".agy-modal { width: 100%; max-width: 410px; max-height: 92dvh; overflow-y: auto; background: var(--surface, #fff); color: var(--text, #0f172a); border: 1px solid var(--border, #cbd5e1); border-radius: 14px; padding: 18px 18px 16px; box-shadow: 0 14px 36px rgba(0,0,0,0.28); font-family: inherit; }",
       ".agy-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }",
       ".agy-modal-head h3 { margin: 0; font-size: 15.5px; font-weight: 800; line-height: 1.3; }",
       ".agy-modal-close { border: 1px solid var(--border, #cbd5e1); background: var(--surface-2, #f8fafc); color: var(--muted, #475569); border-radius: 7px; padding: 3px 9px; font-size: 14px; font-weight: 700; cursor: pointer; }",
-      ".agy-modal-sub { margin: 0 0 12px; font-size: 12.5px; color: var(--muted, #475569); line-height: 1.45; }",
+      ".agy-modal-sub { margin: 0 0 10px; font-size: 12.5px; color: var(--muted, #475569); line-height: 1.45; }",
+      ".agy-diag { font-size: 11.8px; color: var(--muted, #475569); background: var(--surface-2, #f8fafc); border: 1px solid var(--border, #cbd5e1); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; line-height: 1.5; }",
+      ".agy-diag code { font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: var(--text, #0f172a); }",
       ".agy-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }",
       ".agy-field label { font-size: 12px; font-weight: 700; color: var(--text, #0f172a); }",
       ".agy-field input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border, #cbd5e1); background: var(--surface-2, #f8fafc); color: var(--text, #0f172a); font-family: inherit; font-size: 14px; }",
@@ -454,16 +830,11 @@
     return "Tài khoản";
   }
 
-  function readLocalWithFallback(storeKey, prevKeys) {
-    const direct = safeParse(lsGet(storeKey));
-    if (direct && direct.sets) return direct;
-    if (Array.isArray(prevKeys)) {
-      for (const k of prevKeys) {
-        const p = safeParse(lsGet(k));
-        if (p && p.sets) return p;
-      }
-    }
-    return null;
+  function fmtClock(ts) {
+    if (!ts) return "Chưa có";
+    const d = new Date(ts);
+    const p = (n) => String(n).padStart(2, "0");
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
   }
 
   function friendlyAuthError(err) {
@@ -522,10 +893,10 @@
     let currentUser = null;
     let activeUnsubs = [];
     let pageLoadMs = Date.now();
-    let lastLocalApp = isExamPage ? readLocalWithFallback(pageMeta.storeKey, pageMeta.prevStoreKeys) : null;
     let lastPushedFp = "";
+    let lastSyncedAt = 0;
+    let lastRemoteMap = null;
     let debounceTimer = null;
-    let isInternalWrite = false;
     let syncStatus = "idle"; // idle | syncing | synced | err
 
     function updateButtonUi() {
@@ -546,7 +917,300 @@
       } else {
         btn.innerHTML = `<span class="agy-sync-dot"></span>${isExamPage ? "Đã đồng bộ" : `Đã đồng bộ · ${who}`}`;
       }
-      btn.title = `Đang đồng bộ bằng ${currentUser.email || who}. Bấm để xem tài khoản hoặc đăng xuất.`;
+      btn.title = `Đang đồng bộ bằng ${currentUser.email || who}. Bấm để đồng bộ ngay, xem mã tài khoản hoặc đăng xuất.`;
+    }
+
+    async function pushStoreKey(user, storeKey, appData, metaData, forcePush) {
+      if (!user || !storeKey || !appData || !appData.sets) return false;
+      const fp = meaningfulFingerprint(appData);
+      if (!forcePush && isExamPage && fp === lastPushedFp) return true;
+
+      syncStatus = "syncing";
+      updateButtonUi();
+      try {
+        const ref = fbFs.doc(db, "users", user.uid, "examProgress", storeKey);
+        await fbFs.setDoc(ref, {
+          storeKey,
+          app: appData,
+          meta: normalizeMeta(metaData),
+          updatedAt: Date.now()
+        });
+        if (isExamPage) lastPushedFp = fp;
+        lastSyncedAt = Date.now();
+        syncStatus = "synced";
+        updateButtonUi();
+        return true;
+      } catch (err) {
+        syncStatus = "err";
+        updateButtonUi();
+        showToast(`Chưa lưu được lên đám mây (${err && err.code ? err.code : "lỗi mạng"}). Dữ liệu vẫn lưu cục bộ.`, null, null, 5000);
+        return false;
+      }
+    }
+
+    function applyMergedExamToLocal(storeKey, mergedApp, mergedMeta) {
+      examHookState.isInternalWrite = true;
+      try {
+        lsSet(storeKey, JSON.stringify(mergedApp));
+        writeMeta(storeKey, mergedMeta);
+      } finally {
+        examHookState.isInternalWrite = false;
+      }
+    }
+
+    // Reconcile current exam page against ALL matching versions [storeKey, ...prevStoreKeys] in Firestore
+    async function reconcileExamCollection(user, remoteMap, allowAutoReload) {
+      const storeKey = pageMeta.storeKey;
+      const prevKeys = pageMeta.prevStoreKeys || [];
+
+      const localCombined = collectLocalVersions(storeKey, prevKeys);
+      const localApp = examHookState.canonicalApp || (localCombined && localCombined.app) || null;
+      const localMeta = examHookState.canonicalApp ? examHookState.canonicalMeta : ((localCombined && localCombined.meta) || readMeta(storeKey));
+
+      const remoteCombined = collectRemoteVersions(remoteMap, storeKey, prevKeys);
+      const remoteExactDoc = remoteMap ? remoteMap.get(storeKey) : null;
+      const remoteExactApp = remoteExactDoc && remoteExactDoc.app ? remoteExactDoc.app : null;
+
+      if (!remoteCombined) {
+        // Cloud has no record for any version of this subject yet
+        if (localApp && hasAnyProgress(localApp)) {
+          const alignedLocal = alignAppToPageSets(localApp);
+          const seededMeta = seedMetaTimestamps(alignedLocal, localMeta, Date.now());
+          examHookState.canonicalApp = alignedLocal;
+          examHookState.canonicalMeta = seededMeta;
+          applyMergedExamToLocal(storeKey, alignedLocal, seededMeta);
+          await pushStoreKey(user, storeKey, alignedLocal, seededMeta, true);
+        } else {
+          lastSyncedAt = Date.now();
+          syncStatus = "synced";
+          updateButtonUi();
+        }
+        return false;
+      }
+
+      const beforeMemFp = answersFlagsFingerprint(examHookState.inMemoryApp);
+      const beforeExactRemoteFp = answersFlagsFingerprint(remoteExactApp);
+
+      const merged = mergeExamData(localApp, localMeta, remoteCombined.app, remoteCombined.meta);
+      if (!merged) return false;
+
+      const alignedMerged = alignAppToPageSets(merged.app);
+      const afterFp = answersFlagsFingerprint(alignedMerged);
+
+      examHookState.canonicalApp = alignedMerged;
+      examHookState.canonicalMeta = merged.meta;
+      applyMergedExamToLocal(storeKey, alignedMerged, merged.meta);
+
+      // Push back if latest storeKey doc on Firestore is missing answers (including migrated prevStoreKeys!)
+      if (!remoteExactApp || afterFp !== beforeExactRemoteFp) {
+        await pushStoreKey(user, storeKey, alignedMerged, merged.meta, true);
+      } else {
+        lastPushedFp = meaningfulFingerprint(alignedMerged);
+        lastSyncedAt = Date.now();
+        syncStatus = "synced";
+        updateButtonUi();
+      }
+
+      // Check if in-memory rendered exam page differs from newly merged canonical state
+      if (afterFp !== beforeMemFp) {
+        const reloadGuardKey = `agy_sync_fp_${storeKey}`;
+        const lastReloadedFp = sessionStorage.getItem(reloadGuardKey);
+        const withinInitialWindow = (Date.now() - pageLoadMs) < 8000;
+        if (allowAutoReload && lastReloadedFp !== afterFp && (withinInitialWindow || document.hidden)) {
+          sessionStorage.setItem(reloadGuardKey, afterFp);
+          location.reload();
+          return true;
+        }
+        examHookState.pendingRemoteReload = true;
+        showToast(
+          "Đã nhận tiến độ mới từ thiết bị khác.",
+          "Cập nhật ngay",
+          () => {
+            sessionStorage.setItem(reloadGuardKey, afterFp);
+            location.reload();
+          },
+          0
+        );
+        return true;
+      }
+      return false;
+    }
+
+    // Reconcile ALL subjects on Hub homepage across [storeKey, ...prevStoreKeys]
+    async function reconcileHubCollection(user, remoteMap) {
+      if (!user || !remoteMap) return;
+      const catalog = typeof window.__HUB_GET_CATALOG__ === "function" ? window.__HUB_GET_CATALOG__() : null;
+      const docs = [];
+      if (catalog && Array.isArray(catalog.subjects)) {
+        for (const subj of catalog.subjects) {
+          for (const d of subj.docs || []) {
+            if (d && d.storeKey) docs.push(d);
+          }
+        }
+      }
+
+      let anyLocalChanged = false;
+      const toPush = [];
+
+      for (const d of docs) {
+        const sk = d.storeKey;
+        const prevKeys = d.prevStoreKeys || [];
+        const localCombined = collectLocalVersions(sk, prevKeys);
+        const remoteCombined = collectRemoteVersions(remoteMap, sk, prevKeys);
+        const remoteExactDoc = remoteMap.get(sk);
+        const remoteExactApp = remoteExactDoc && remoteExactDoc.app ? remoteExactDoc.app : null;
+
+        if (!remoteCombined && localCombined && hasAnyProgress(localCombined.app)) {
+          const seeded = seedMetaTimestamps(localCombined.app, localCombined.meta, Date.now());
+          applyMergedExamToLocal(sk, localCombined.app, seeded);
+          toPush.push({ sk, app: localCombined.app, meta: seeded });
+          continue;
+        }
+        if (!remoteCombined) continue;
+
+        const directLocal = safeParse(lsGet(sk));
+        const beforeDirectFp = answersFlagsFingerprint(directLocal);
+        const beforeExactRemoteFp = answersFlagsFingerprint(remoteExactApp);
+
+        const merged = mergeExamData(
+          localCombined ? localCombined.app : null,
+          localCombined ? localCombined.meta : emptyMeta(),
+          remoteCombined.app,
+          remoteCombined.meta
+        );
+        if (!merged) continue;
+
+        const afterFp = answersFlagsFingerprint(merged.app);
+        if (afterFp !== beforeDirectFp || !directLocal) {
+          applyMergedExamToLocal(sk, merged.app, merged.meta);
+          anyLocalChanged = true;
+        }
+        if (!remoteExactApp || afterFp !== beforeExactRemoteFp) {
+          toPush.push({ sk, app: merged.app, meta: merged.meta });
+        }
+      }
+
+      if (anyLocalChanged) {
+        window.dispatchEvent(new CustomEvent("agy-hub-sync"));
+      }
+
+      if (toPush.length > 0) {
+        await Promise.all(toPush.map((item) => pushStoreKey(user, item.sk, item.app, item.meta, true)));
+      }
+      lastSyncedAt = Date.now();
+      syncStatus = "synced";
+      updateButtonUi();
+    }
+
+    function snapshotToMap(qs) {
+      const m = new Map();
+      qs.forEach((docSnap) => {
+        m.set(docSnap.id, docSnap.data());
+      });
+      return m;
+    }
+
+    async function forceSyncNow(statusCb) {
+      if (!currentUser) return;
+      syncStatus = "syncing";
+      updateButtonUi();
+      if (statusCb) statusCb("Đang kiểm tra dữ liệu mới nhất từ máy chủ...", "");
+      try {
+        const colRef = fbFs.collection(db, "users", currentUser.uid, "examProgress");
+        let qs;
+        if (typeof fbFs.getDocsFromServer === "function") {
+          try { qs = await fbFs.getDocsFromServer(colRef); } catch (_) { qs = await fbFs.getDocs(colRef); }
+        } else {
+          qs = await fbFs.getDocs(colRef);
+        }
+        const remoteMap = snapshotToMap(qs);
+        lastRemoteMap = remoteMap;
+        if (isExamPage) {
+          const hadRemoteDiff = await reconcileExamCollection(currentUser, remoteMap, true);
+          if (statusCb) {
+            statusCb(
+              hadRemoteDiff
+                ? "Đã lấy được tiến độ mới! Đang cập nhật giao diện..."
+                : `Đã đồng bộ xong lúc ${fmtClock(lastSyncedAt)} (${countAppAnswers(examHookState.canonicalApp)} câu ở môn này).`,
+              "ok"
+            );
+          }
+        } else {
+          await reconcileHubCollection(currentUser, remoteMap);
+          window.dispatchEvent(new CustomEvent("agy-hub-sync"));
+          if (statusCb) {
+            statusCb(`Đã đồng bộ xong lúc ${fmtClock(lastSyncedAt)}.`, "ok");
+          }
+        }
+      } catch (err) {
+        syncStatus = "err";
+        updateButtonUi();
+        if (statusCb) statusCb(`Lỗi đồng bộ (${err && err.code ? err.code : "kiểm tra mạng"}).`, "err");
+      }
+    }
+
+    function attachCollectionSync(user) {
+      syncStatus = "syncing";
+      updateButtonUi();
+      const colRef = fbFs.collection(db, "users", user.uid, "examProgress");
+      const unsub = fbFs.onSnapshot(colRef, (qs) => {
+        const remoteMap = snapshotToMap(qs);
+        lastRemoteMap = remoteMap;
+        if (isExamPage) {
+          reconcileExamCollection(user, remoteMap, true).catch(() => {});
+        } else {
+          reconcileHubCollection(user, remoteMap).catch(() => {});
+        }
+      }, (err) => {
+        syncStatus = "err";
+        updateButtonUi();
+        if (err && err.code) {
+          showToast(`Lỗi đọc dữ liệu đồng bộ (${err.code}).`, null, null, 5000);
+        }
+      });
+      activeUnsubs.push(unsub);
+    }
+
+    // Wire dirty local changes (from our synchronous Storage.prototype.setItem hook) into Firestore push
+    if (isExamPage) {
+      const targetKey = pageMeta.storeKey;
+      const schedulePush = () => {
+        if (!currentUser) return;
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          debounceTimer = null;
+          if (examHookState.canonicalApp && currentUser) {
+            pushStoreKey(currentUser, targetKey, examHookState.canonicalApp, examHookState.canonicalMeta, false);
+          }
+        }, DEBOUNCE_MS);
+      };
+      examHookState.onDirtyLocalChange = schedulePush;
+
+      const flushNow = () => {
+        if (!debounceTimer || !currentUser) return;
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
+        if (examHookState.canonicalApp) {
+          pushStoreKey(currentUser, targetKey, examHookState.canonicalApp, examHookState.canonicalMeta, false);
+        }
+      };
+      window.addEventListener("pagehide", flushNow);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+          flushNow();
+        } else if (document.visibilityState === "visible" && examHookState.pendingRemoteReload) {
+          const reloadGuardKey = `agy_sync_fp_${targetKey}`;
+          sessionStorage.setItem(reloadGuardKey, answersFlagsFingerprint(examHookState.canonicalApp));
+          location.reload();
+        }
+      });
+    } else {
+      // Hub page: whenever fresh catalog.json loads from network, reconcile newly discovered versions immediately!
+      window.addEventListener("agy-catalog-updated", () => {
+        if (currentUser && lastRemoteMap) {
+          reconcileHubCollection(currentUser, lastRemoteMap).catch(() => {});
+        }
+      });
     }
 
     function closeModal() {
@@ -564,7 +1228,6 @@
 
       const modal = document.createElement("div");
       modal.className = "agy-modal";
-      // Prevent exam-shell.html global keydown shortcuts (A-D, 1-4, F, arrows) while typing in modal
       modal.addEventListener("keydown", (e) => {
         if (e.key !== "Escape") e.stopPropagation();
       });
@@ -612,12 +1275,33 @@
       };
 
       if (currentUser) {
-        // Logged-in account view
-        const sub = document.createElement("p");
-        sub.className = "agy-modal-sub";
-        sub.textContent = `Đang tự động đồng bộ mọi bài làm bằng tài khoản: ${currentUser.email || shortUserLabel(currentUser)}`;
-        modal.appendChild(sub);
+        const shortUid = String(currentUser.uid || "").slice(0, 8);
+        const diag = document.createElement("div");
+        diag.className = "agy-diag";
+        diag.innerHTML = `
+          Email: <code id="agyDiagEmail"></code><br/>
+          Mã đồng bộ: <code id="agyDiagUid"></code> <span>(hai thiết bị phải trùng mã này)</span><br/>
+          Đồng bộ gần nhất: <code id="agyDiagTime"></code>
+        `;
+        diag.querySelector("#agyDiagEmail").textContent = currentUser.email || shortUserLabel(currentUser);
+        diag.querySelector("#agyDiagUid").textContent = shortUid;
+        diag.querySelector("#agyDiagTime").textContent = fmtClock(lastSyncedAt);
+        modal.appendChild(diag);
         modal.appendChild(msgEl);
+
+        const syncNowBtn = document.createElement("button");
+        syncNowBtn.type = "button";
+        syncNowBtn.id = "agyBtnSyncNow";
+        syncNowBtn.className = "agy-btn-full agy-btn-pri";
+        syncNowBtn.style.marginBottom = "10px";
+        syncNowBtn.textContent = "Đồng bộ ngay";
+        syncNowBtn.addEventListener("click", async () => {
+          syncNowBtn.disabled = true;
+          await forceSyncNow(setMsg);
+          diag.querySelector("#agyDiagTime").textContent = fmtClock(lastSyncedAt);
+          syncNowBtn.disabled = false;
+        });
+        modal.appendChild(syncNowBtn);
 
         const hasPassword = Array.isArray(currentUser.providerData)
           && currentUser.providerData.some((p) => p && p.providerId === "password");
@@ -627,12 +1311,12 @@
           box.className = "agy-box";
           box.innerHTML = `
             <div class="agy-box-title">Đặt mật khẩu để đăng nhập trên iPhone / Safari</div>
-            <p class="agy-modal-sub" style="margin-bottom:8px">Bạn đang đăng nhập bằng Google. Đặt thêm mật khẩu 1 lần cho email <strong></strong> để trên iPhone chỉ cần nhập Email + Mật khẩu là đồng bộ chung tài khoản này (không bị lỗi chặn popup).</p>
+            <p class="agy-modal-sub" style="margin-bottom:8px">Bạn đang đăng nhập bằng Google. Đặt thêm mật khẩu 1 lần cho email <strong></strong> để trên iPhone nhập Email + Mật khẩu là dùng chung đúng mã đồng bộ này.</p>
             <div class="agy-field">
               <label for="agyLinkPwd">Mật khẩu mới (ít nhất 6 ký tự)</label>
               <input id="agyLinkPwd" type="password" minlength="6" autocomplete="new-password" placeholder="Nhập mật khẩu muốn đặt..." />
             </div>
-            <button type="button" id="agyBtnLinkPwd" class="agy-btn-full agy-btn-pri">Lưu mật khẩu cho tài khoản này</button>
+            <button type="button" id="agyBtnLinkPwd" class="agy-btn-full">Lưu mật khẩu cho tài khoản này</button>
           `;
           box.querySelector("strong").textContent = currentUser.email;
           modal.appendChild(box);
@@ -659,17 +1343,12 @@
                 }
               }
               box.remove();
-              setMsg(`Đã đặt mật khẩu xong! Trên iPhone bạn mở web, bấm "Đồng bộ" rồi đăng nhập bằng ${currentUser.email} + mật khẩu vừa tạo.`, "ok");
+              setMsg(`Đã đặt mật khẩu xong! Trên iPhone đăng nhập bằng ${currentUser.email} + mật khẩu vừa tạo.`, "ok");
             } catch (err) {
               btnLink.disabled = false;
               setMsg(friendlyAuthError(err) || "Không lưu được mật khẩu.", "err");
             }
           });
-        } else {
-          const okBox = document.createElement("div");
-          okBox.className = "agy-msg ok";
-          okBox.textContent = "Tài khoản này đã sẵn sàng đăng nhập bằng Email & Mật khẩu trên cả iPhone, Android và laptop.";
-          modal.appendChild(okBox);
         }
 
         const outBtn = document.createElement("button");
@@ -686,7 +1365,6 @@
         });
         modal.appendChild(outBtn);
       } else {
-        // Logged-out sign-in view (Email/Password primary + Google Popup secondary, NO signInWithRedirect)
         const sub = document.createElement("p");
         sub.className = "agy-modal-sub";
         sub.textContent = "Đăng nhập cùng 1 tài khoản trên điện thoại và laptop để tự động gộp tiến độ. Khuyên dùng Email & Mật khẩu vì chạy mượt trên mọi trình duyệt (kể cả iPhone Safari/Chrome).";
@@ -792,256 +1470,18 @@
       document.body.appendChild(backdrop);
     }
 
-    async function pushStoreKey(user, storeKey, appData, metaData) {
-      if (!user || !storeKey || !appData || !appData.sets) return;
-      const fp = meaningfulFingerprint(appData);
-      if (isExamPage && fp === lastPushedFp) return;
-
-      syncStatus = "syncing";
-      updateButtonUi();
-      try {
-        const ref = fbFs.doc(db, "users", user.uid, "examProgress", storeKey);
-        await fbFs.setDoc(ref, {
-          storeKey,
-          app: appData,
-          meta: metaData,
-          updatedAt: Date.now()
-        });
-        if (isExamPage) lastPushedFp = fp;
-        syncStatus = "synced";
-        updateButtonUi();
-      } catch (err) {
-        syncStatus = "err";
-        updateButtonUi();
-        showToast(`Chưa lưu được lên đám mây (${err && err.code ? err.code : "lỗi mạng"}). Dữ liệu vẫn lưu cục bộ.`, null, null, 5000);
-      }
-    }
-
-    function applyMergedExamToLocal(storeKey, mergedApp, mergedMeta) {
-      isInternalWrite = true;
-      try {
-        lsSet(storeKey, JSON.stringify(mergedApp));
-        writeMeta(storeKey, mergedMeta);
-      } finally {
-        isInternalWrite = false;
-      }
-    }
-
-    function handleExamSnapshot(user, storeKey, snapData) {
-      const localNow = readLocalWithFallback(storeKey, pageMeta.prevStoreKeys);
-      const localMeta = readMeta(storeKey);
-      const remoteApp = snapData && snapData.app ? snapData.app : null;
-      const remoteMeta = snapData && snapData.meta ? snapData.meta : { updatedAt: (snapData && snapData.updatedAt) || 0 };
-
-      if (!remoteApp) {
-        if (localNow && answersFlagsFingerprint(localNow)) {
-          const seededMeta = seedMetaTimestamps(localNow, localMeta, Date.now());
-          writeMeta(storeKey, seededMeta);
-          pushStoreKey(user, storeKey, localNow, seededMeta);
-        } else {
-          syncStatus = "synced";
-          updateButtonUi();
-        }
-        return;
-      }
-
-      const beforeLocalFp = answersFlagsFingerprint(localNow);
-      const beforeRemoteFp = answersFlagsFingerprint(remoteApp);
-      const merged = mergeExamData(localNow, localMeta, remoteApp, remoteMeta);
-      if (!merged) return;
-
-      const afterFp = answersFlagsFingerprint(merged.app);
-      lastLocalApp = merged.app;
-      applyMergedExamToLocal(storeKey, merged.app, merged.meta);
-
-      if (afterFp !== beforeRemoteFp) {
-        pushStoreKey(user, storeKey, merged.app, merged.meta);
-      } else {
-        lastPushedFp = meaningfulFingerprint(merged.app);
-        syncStatus = "synced";
-        updateButtonUi();
-      }
-
-      if (afterFp !== beforeLocalFp) {
-        const reloadGuardKey = `agy_sync_fp_${storeKey}`;
-        const lastReloadedFp = sessionStorage.getItem(reloadGuardKey);
-        const withinInitialWindow = (Date.now() - pageLoadMs) < 6000;
-        if (lastReloadedFp !== afterFp && (withinInitialWindow || document.hidden)) {
-          sessionStorage.setItem(reloadGuardKey, afterFp);
-          location.reload();
-        } else {
-          showToast(
-            "Đã đồng bộ tiến độ mới từ thiết bị khác.",
-            "Tải lại ngay",
-            () => location.reload(),
-            0
-          );
-        }
-      }
-    }
-
-    function attachExamSync(user) {
-      const storeKey = pageMeta.storeKey;
-      syncStatus = "syncing";
-      updateButtonUi();
-      const ref = fbFs.doc(db, "users", user.uid, "examProgress", storeKey);
-      const unsub = fbFs.onSnapshot(ref, (snap) => {
-        handleExamSnapshot(user, storeKey, snap.exists() ? snap.data() : null);
-      }, (err) => {
-        syncStatus = "err";
-        updateButtonUi();
-        if (err && err.code) {
-          showToast(`Lỗi đọc dữ liệu đồng bộ (${err.code}).`, null, null, 5000);
-        }
-      });
-      activeUnsubs.push(unsub);
-    }
-
-    function attachHubSync(user) {
-      syncStatus = "syncing";
-      updateButtonUi();
-      const colRef = fbFs.collection(db, "users", user.uid, "examProgress");
-      const unsub = fbFs.onSnapshot(colRef, (qs) => {
-        const remoteMap = new Map();
-        qs.forEach((docSnap) => {
-          remoteMap.set(docSnap.id, docSnap.data());
-        });
-
-        const catalog = typeof window.__HUB_GET_CATALOG__ === "function" ? window.__HUB_GET_CATALOG__() : null;
-        const docs = [];
-        if (catalog && Array.isArray(catalog.subjects)) {
-          for (const subj of catalog.subjects) {
-            for (const d of subj.docs || []) {
-              if (d && d.storeKey) docs.push(d);
-            }
-          }
-        }
-
-        let anyLocalChanged = false;
-        const toPush = [];
-
-        for (const d of docs) {
-          const sk = d.storeKey;
-          const localNow = readLocalWithFallback(sk, d.prevStoreKeys);
-          const localMeta = readMeta(sk);
-          const remoteDoc = remoteMap.get(sk);
-          const remoteApp = remoteDoc && remoteDoc.app ? remoteDoc.app : null;
-          const remoteMeta = remoteDoc && remoteDoc.meta ? remoteDoc.meta : { updatedAt: (remoteDoc && remoteDoc.updatedAt) || 0 };
-
-          if (!remoteApp && localNow) {
-            const hasAny = Object.values(localNow.sets || {}).some((s) => s && s.answers && Object.keys(s.answers).length > 0);
-            if (hasAny) {
-              const seeded = seedMetaTimestamps(localNow, localMeta, Date.now());
-              writeMeta(sk, seeded);
-              toPush.push({ sk, app: localNow, meta: seeded });
-            }
-            continue;
-          }
-          if (!remoteApp) continue;
-
-          const beforeLocalFp = answersFlagsFingerprint(localNow);
-          const beforeRemoteFp = answersFlagsFingerprint(remoteApp);
-          const merged = mergeExamData(localNow, localMeta, remoteApp, remoteMeta);
-          if (!merged) continue;
-
-          const afterFp = answersFlagsFingerprint(merged.app);
-          if (afterFp !== beforeLocalFp || !lsGet(sk)) {
-            applyMergedExamToLocal(sk, merged.app, merged.meta);
-            anyLocalChanged = true;
-          }
-          if (afterFp !== beforeRemoteFp) {
-            toPush.push({ sk, app: merged.app, meta: merged.meta });
-          }
-        }
-
-        if (anyLocalChanged) {
-          window.dispatchEvent(new CustomEvent("agy-hub-sync"));
-        }
-
-        if (toPush.length > 0) {
-          Promise.all(toPush.map((item) => pushStoreKey(user, item.sk, item.app, item.meta)))
-            .then(() => {
-              syncStatus = "synced";
-              updateButtonUi();
-            })
-            .catch(() => {});
-        } else {
-          syncStatus = "synced";
-          updateButtonUi();
-        }
-      }, (err) => {
-        syncStatus = "err";
-        updateButtonUi();
-        if (err && err.code) {
-          showToast(`Lỗi đồng bộ trang chủ (${err.code}).`, null, null, 5000);
-        }
-      });
-      activeUnsubs.push(unsub);
-    }
-
-    if (isExamPage) {
-      const targetKey = pageMeta.storeKey;
-      Storage.prototype.setItem = function (key, value) {
-        rawSetItem.call(this, key, value);
-        if (this !== localStorage || isInternalWrite || key !== targetKey) return;
-
-        const nextApp = safeParse(value);
-        if (!nextApp || !nextApp.sets) return;
-
-        const prevFp = meaningfulFingerprint(lastLocalApp);
-        const nextFp = meaningfulFingerprint(nextApp);
-        if (prevFp === nextFp) {
-          lastLocalApp = nextApp;
-          return;
-        }
-
-        const now = Date.now();
-        const prevMeta = readMeta(targetKey);
-        const nextMeta = updateMetaFromDiff(prevMeta, lastLocalApp, nextApp, now);
-        writeMeta(targetKey, nextMeta);
-        lastLocalApp = nextApp;
-
-        if (!currentUser) return;
-        if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          debounceTimer = null;
-          const latest = safeParse(lsGet(targetKey));
-          const latestMeta = readMeta(targetKey);
-          if (latest && currentUser) {
-            pushStoreKey(currentUser, targetKey, latest, latestMeta);
-          }
-        }, DEBOUNCE_MS);
-      };
-
-      const flushNow = () => {
-        if (!debounceTimer || !currentUser) return;
-        clearTimeout(debounceTimer);
-        debounceTimer = null;
-        const latest = safeParse(lsGet(targetKey));
-        const latestMeta = readMeta(targetKey);
-        if (latest) pushStoreKey(currentUser, targetKey, latest, latestMeta);
-      };
-      window.addEventListener("pagehide", flushNow);
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "hidden") flushNow();
-      });
-    }
-
     btn.addEventListener("click", openSyncModal);
 
     fbAuth.onAuthStateChanged(auth, (user) => {
       for (const u of activeUnsubs) { try { u(); } catch (_) {} }
       activeUnsubs = [];
+      lastRemoteMap = null;
       currentUser = user || null;
       syncStatus = user ? "syncing" : "idle";
       updateButtonUi();
 
       if (!user) return;
-      if (isExamPage) {
-        attachExamSync(user);
-      } else {
-        attachHubSync(user);
-      }
+      attachCollectionSync(user);
     });
   }
 

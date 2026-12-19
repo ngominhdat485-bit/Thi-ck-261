@@ -771,6 +771,7 @@
             if (fresh && Array.isArray(fresh.subjects)) {
               catalog = fresh;
               render();
+              window.dispatchEvent(new CustomEvent("agy-catalog-updated"));
             }
           })
           .catch(() => {});
@@ -786,7 +787,7 @@
       refreshCatalogFromNet();
     })();
   </script>
-  <script defer src="./sync.js"></script>
+  <script defer src="./sync.js?v=2"></script>
   <script defer src="./donate.js"></script>
 </body>
 </html>

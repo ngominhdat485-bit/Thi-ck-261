@@ -201,7 +201,7 @@ function patchExamHtml(rawHtml) {
   const syncBlock = [
     "<!-- HUB_SYNC_START -->",
     `<script>window.__EXAM_HUB_META__=${JSON.stringify(metaObj).replace(/<\/script>/gi, "<\\/script>")};</script>`,
-    '<script defer src="../../sync.js"></script>',
+    '<script defer src="../../sync.js?v=2"></script>',
     '<script defer src="../../donate.js"></script>',
     "<!-- HUB_SYNC_END -->"
   ].join("\n");
